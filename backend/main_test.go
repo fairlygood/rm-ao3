@@ -252,3 +252,42 @@ func TestListingPathFandom(t *testing.T) {
 		t.Errorf("fandom = %q", got)
 	}
 }
+
+func TestListingPathWarnings(t *testing.T) {
+	u, err := url.Parse(listingPath(browseReq{WarningIDs: []string{"18", "19"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if got := q["work_search[archive_warning_ids][]"]; len(got) != 2 || got[0] != "18" || got[1] != "19" {
+		t.Errorf("global warnings = %v", got)
+	}
+	u, _ = url.Parse(listingPath(browseReq{TagHref: "/tags/Angst/works", WarningIDs: []string{"18"}}))
+	if got := u.Query()["include_work_search[archive_warning_ids][]"]; len(got) != 1 || got[0] != "18" {
+		t.Errorf("tag page warnings = %v", got)
+	}
+}
+
+// Live AO3 call (needs network): AO3_LIVE=1 go test -run AutocompleteLive
+func TestAutocompleteLive(t *testing.T) {
+	if os.Getenv("AO3_LIVE") == "" {
+		t.Skip("set AO3_LIVE=1 for a live AO3 autocomplete call")
+	}
+	a := newAO3()
+	fan, err := a.autocomplete("fandom", "Herm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("fandom Herm -> %v", fan)
+	if len(fan) == 0 {
+		t.Errorf("no fandom matches")
+	}
+	tags, err := a.autocomplete("tag", "Herm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("tag Herm -> %d matches, first %v", len(tags), tags[:min(3, len(tags))])
+	if len(tags) == 0 {
+		t.Errorf("no tag matches")
+	}
+}

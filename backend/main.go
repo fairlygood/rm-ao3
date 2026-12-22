@@ -52,12 +52,14 @@ const (
 
 // Application messages. Must match ui/main.qml.
 const (
-	msgBrowse = 1 // frontend -> backend: browse request JSON
-	msgSave   = 2 // frontend -> backend: {"id","title","author"}
+	msgBrowse    = 1 // frontend -> backend: browse request JSON
+	msgSave      = 2 // frontend -> backend: {"id","title","author"}
+	msgTagSearch = 3 // frontend -> backend: {"kind":"fandom"|"tag","term":...}
 
-	msgResults = 100 // backend -> frontend: listing JSON
-	msgSaved   = 101 // backend -> frontend: save result JSON
-	msgError   = 102 // backend -> frontend: {"message"}
+	msgResults    = 100 // backend -> frontend: listing JSON
+	msgSaved      = 101 // backend -> frontend: save result JSON
+	msgError      = 102 // backend -> frontend: {"message"}
+	msgTagMatches = 103 // backend -> frontend: autocomplete matches JSON
 )
 
 const ao3Host = "https://archiveofourown.org"
@@ -153,6 +155,7 @@ type browseReq struct {
 	IncludeTags []string `json:"include_tags"`
 	ExcludeTags []string `json:"exclude_tags"`
 	FandomTags  []string `json:"fandom_tags"`
+	WarningIDs  []string `json:"warning_ids"` // archive warning ids (14,16,17,18,19,20)
 	Page        int      `json:"page"`
 }
 
@@ -292,6 +295,9 @@ func listingPath(st browseReq) string {
 	if fan := cleanTags(st.FandomTags); len(fan) > 0 {
 		q.Set("work_search[fandom_names]", strings.Join(fan, ", "))
 	}
+	for _, id := range cleanTags(st.WarningIDs) {
+		q.Add(searchPrefix+"[archive_warning_ids][]", id)
+	}
 	if st.Sort != "" {
 		q.Set("work_search[sort_column]", st.Sort)
 		q.Set("work_search[sort_direction]", "desc")
@@ -335,6 +341,66 @@ func (a *ao3) fetchListing(st browseReq) ([]byte, error) {
 	a.page[path] = body
 	a.mu.Unlock()
 	return body, nil
+}
+
+// autocomplete asks AO3's tag autocomplete for canonical tags matching a term.
+// kind is "fandom" or "tag" (any tag type: fandom/character/relationship/freeform).
+// AO3 answers a JSON array of {"id","name"} objects; the name is the canonical
+// tag name to send back in the filters.
+func (a *ao3) autocomplete(kind, term string) ([]string, error) {
+	term = strings.TrimSpace(term)
+	if len(term) < 2 {
+		return []string{}, nil
+	}
+	typ := "tag"
+	if kind == "fandom" {
+		typ = "fandom"
+	}
+	req, err := http.NewRequest("GET", ao3Host+"/autocomplete/"+typ+"?term="+url.QueryEscape(term), nil)
+	if err != nil {
+		return nil, err
+	}
+	setAO3Headers(req)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Sec-Fetch-Dest", "empty")
+	req.Header.Set("Sec-Fetch-Mode", "cors")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, errors.New("AO3 is rate-limiting this tablet — wait a minute")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("AO3 autocomplete returned HTTP %d", resp.StatusCode)
+	}
+	var items []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(body, &items); err != nil {
+		return nil, fmt.Errorf("autocomplete returned unexpected data")
+	}
+	out := make([]string, 0, len(items))
+	seen := map[string]bool{}
+	for _, it := range items {
+		name := strings.TrimSpace(it.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+		if len(out) >= 20 {
+			break
+		}
+	}
+	return out, nil
 }
 
 // ---- AO3 HTML parsing ----
@@ -942,8 +1008,9 @@ func (a *app) browse(req browseReq) {
 		IncludeTags []string `json:"include_tags"`
 		ExcludeTags []string `json:"exclude_tags"`
 		FandomTags  []string `json:"fandom_tags"`
+		WarningIDs  []string `json:"warning_ids"`
 	}{list, req.TagHref, req.TagName, req.Rating, req.Complete, req.Sort,
-		cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags), cleanTags(req.FandomTags)})
+		cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags), cleanTags(req.FandomTags), cleanTags(req.WarningIDs)})
 	if err != nil {
 		a.sendError(err)
 		return
@@ -1020,6 +1087,23 @@ func main() {
 				continue
 			}
 			go a.save(req.ID, req.Title, req.Author)
+		case msgTagSearch:
+			var req struct {
+				Kind string `json:"kind"` // "fandom" | "tag"
+				Term string `json:"term"`
+			}
+			if json.Unmarshal([]byte(contents), &req) != nil || strings.TrimSpace(req.Term) == "" {
+				continue
+			}
+			go func(kind, term string) {
+				items, err := a.ao3.autocomplete(kind, term)
+				if err != nil {
+					a.sendJSON(msgTagMatches, map[string]any{"kind": kind, "term": term,
+						"items": []string{}, "error": err.Error()})
+					return
+				}
+				a.sendJSON(msgTagMatches, map[string]any{"kind": kind, "term": term, "items": items})
+			}(req.Kind, req.Term)
 		default:
 			fmt.Fprintf(os.Stderr, "unknown message type %d\n", typ)
 		}

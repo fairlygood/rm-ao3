@@ -10,9 +10,11 @@ Rectangle {
     // Must match backend/main.go
     readonly property int msgBrowse: 1
     readonly property int msgSave: 2
+    readonly property int msgTagSearch: 3
     readonly property int msgResults: 100
     readonly property int msgSaved: 101
     readonly property int msgError: 102
+    readonly property int msgTagMatches: 103
 
     // browse state (mirrors the backend's state.json)
     property string tagHref: ""
@@ -23,6 +25,9 @@ Rectangle {
     property var includeTags: []
     property var excludeTags: []
     property var fandomTags: []
+    property var warningIds: []
+    property var kbMatches: []
+    property bool kbSearching: false
     property string kbMode: ""      // "" | "include" | "exclude" (on-screen keyboard)
     property string kbText: ""
     property int page: 1
@@ -68,6 +73,8 @@ Rectangle {
         if (root.ratingId !== "") bits.push(root.ratingLabel(root.ratingId))
         if (root.completeOnly) bits.push("Complete only")
         if (root.fandomTags.length > 0) bits.push("fandom: " + root.fandomTags.join(", "))
+        if (root.warningIds.length > 0)
+            bits.push(root.warningIds.length + (root.warningIds.length === 1 ? " warning" : " warnings"))
         if (root.includeTags.length > 0) bits.push("+" + root.includeTags.join(", +"))
         if (root.excludeTags.length > 0) bits.push("−" + root.excludeTags.join(", −"))
         if (bits.length === 1)
@@ -78,7 +85,29 @@ Rectangle {
     function hasFilters() {
         return root.ratingId !== "" || root.completeOnly || root.sortId !== ""
             || root.tagHref !== "" || root.includeTags.length > 0 || root.excludeTags.length > 0
-            || root.fandomTags.length > 0
+            || root.fandomTags.length > 0 || root.warningIds.length > 0
+    }
+
+    function hasWarning(id) {
+        return root.warningIds.indexOf(id) >= 0
+    }
+
+    function toggleWarning(id) {
+        var list = root.warningIds.slice()
+        var i = list.indexOf(id)
+        if (i >= 0) list.splice(i, 1)
+        else list.push(id)
+        root.warningIds = list
+    }
+
+    function tagSearch(term) {
+        if (term.length < 2) {
+            root.kbMatches = []
+            return
+        }
+        root.kbSearching = true
+        backend.sendMessage(root.msgTagSearch, JSON.stringify({
+            kind: root.kbMode === "fandom" ? "fandom" : "tag", term: term }))
     }
 
     // the include / exclude / fandom lists
@@ -113,12 +142,6 @@ Rectangle {
         root.setTagList(kind, list)
     }
 
-    function addTagFromDetail(kind, name) {
-        var ok = root.addTagToList(kind, name)
-        root.toast = ok ? ((kind === "include" ? "Included: " : "Excluded: ") + name + " — Apply in Filter")
-                        : ("Already in " + kind + " list: " + name)
-        toastTimer.restart()
-    }
 
     function requestPage(p) {
         root.page = p
@@ -129,7 +152,7 @@ Rectangle {
             tag_href: root.tagHref, tag_name: root.tagName, rating: root.ratingId,
             complete: root.completeOnly, sort: root.sortId,
             include_tags: root.includeTags, exclude_tags: root.excludeTags,
-            fandom_tags: root.fandomTags, page: p
+            fandom_tags: root.fandomTags, warning_ids: root.warningIds, page: p
         }))
     }
 
@@ -180,6 +203,7 @@ Rectangle {
                 root.includeTags = p.include_tags || []
                 root.excludeTags = p.exclude_tags || []
                 root.fandomTags = p.fandom_tags || []
+                root.warningIds = p.warning_ids || []
                 root.works = p.works || []
                 root.page = p.page || 1
                 root.hasNext = p.has_next === true
@@ -199,6 +223,13 @@ Rectangle {
                     root.toast = "Save failed: " + (s.error || "unknown error")
                 }
                 toastTimer.restart()
+            } else if (type === root.msgTagMatches) {
+                var m = JSON.parse(contents)
+                // only adopt the matches for what is still typed in the box
+                if (m.term === root.kbText.trim()) {
+                    root.kbMatches = m.items || []
+                    root.kbSearching = false
+                }
             } else if (type === root.msgError) {
                 var e = JSON.parse(contents)
                 root.loading = false
@@ -683,7 +714,7 @@ Rectangle {
                     spacing: 12
 
                     Repeater {
-                        model: [{ id: "", label: "Any" }, { id: "10", label: "Gen" }, { id: "11", label: "Teen" },
+                        model: [{ id: "", label: "Any" }, { id: "10", label: "General" }, { id: "11", label: "Teen" },
                                 { id: "12", label: "Mature" }, { id: "13", label: "Explicit" }]
                         delegate: Rectangle {
                             width: 122
@@ -754,6 +785,22 @@ Rectangle {
                     ChipFlow { id: incChips; x: 24; width: parent.width - 48; tags: root.includeTags; kind: "include" }
                 }
 
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    width: 230
+                    height: 76
+                    radius: 10
+                    border.width: 2
+                    border.color: "black"
+                    color: addIncTap.pressed ? "#dddddd" : "white"
+                    Text { anchors.centerIn: parent; text: "+ Include a tag"; font.pixelSize: 28; color: "black" }
+                    TapHandler {
+                        id: addIncTap
+                        onTapped: { root.kbText = ""; root.kbMode = "include" }
+                    }
+                }
+
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
@@ -769,40 +816,74 @@ Rectangle {
                     ChipFlow { id: excChips; x: 24; width: parent.width - 48; tags: root.excludeTags; kind: "exclude" }
                 }
 
-                Row {
+                Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
-                    spacing: 12
-
-                    Rectangle {
-                        width: 230
-                        height: 76
-                        radius: 10
-                        border.width: 2
-                        border.color: "black"
-                        color: addIncTap.pressed ? "#dddddd" : "white"
-                        Text { anchors.centerIn: parent; text: "+ Include a tag"; font.pixelSize: 28; color: "black" }
-                        TapHandler {
-                            id: addIncTap
-                            onTapped: { root.kbText = ""; root.kbMode = "include" }
-                        }
+                    width: 230
+                    height: 76
+                    radius: 10
+                    border.width: 2
+                    border.color: "black"
+                    color: addExcTap.pressed ? "#dddddd" : "white"
+                    Text { anchors.centerIn: parent; text: "+ Exclude a tag"; font.pixelSize: 28; color: "black" }
+                    TapHandler {
+                        id: addExcTap
+                        onTapped: { root.kbText = ""; root.kbMode = "exclude" }
                     }
+                }
 
-                    Rectangle {
-                        width: 230
-                        height: 76
-                        radius: 10
-                        border.width: 2
-                        border.color: "black"
-                        color: addExcTap.pressed ? "#dddddd" : "white"
-                        Text { anchors.centerIn: parent; text: "+ Exclude a tag"; font.pixelSize: 28; color: "black" }
-                        TapHandler {
-                            id: addExcTap
-                            onTapped: { root.kbText = ""; root.kbMode = "exclude" }
+                Item { width: 1; height: 8 }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    text: "ARCHIVE WARNINGS"
+                    font.pixelSize: 26
+                    font.letterSpacing: 1
+                    color: "#555555"
+                }
+
+                Item {
+                    width: parent.width
+                    height: warnFlow.implicitHeight
+                    Flow {
+                        id: warnFlow
+                        x: 24
+                        width: parent.width - 48
+                        spacing: 10
+
+                        Repeater {
+                            model: [{ id: "16", label: "No Archive Warnings Apply" },
+                                    { id: "14", label: "Creator Chose Not To Use" },
+                                    { id: "17", label: "Graphic Depictions Of Violence" },
+                                    { id: "18", label: "Major Character Death" },
+                                    { id: "19", label: "Rape/Non-Con" },
+                                    { id: "20", label: "Underage" }]
+                            delegate: Rectangle {
+                                width: warnLabel.implicitWidth + 40
+                                height: 70
+                                radius: 8
+                                border.width: 2
+                                border.color: "black"
+                                color: root.hasWarning(modelData.id) ? "black" : (warnTap.pressed ? "#dddddd" : "white")
+
+                                Text {
+                                    id: warnLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    font.pixelSize: 28
+                                    color: root.hasWarning(modelData.id) ? "white" : "black"
+                                }
+                                TapHandler {
+                                    id: warnTap
+                                    onTapped: root.toggleWarning(modelData.id)
+                                }
+                            }
                         }
                     }
                 }
 
+                Item { width: 1; height: 8 }
                 Item { width: 1; height: 8 }
 
                 Row {
@@ -1079,15 +1160,6 @@ Rectangle {
                     color: "#222222"
                 }
 
-                Text {
-                    width: parent.width
-                    visible: root.detail !== null
-                    text: "Tap a tag to browse it · + adds it to your include filter · − to exclude it"
-                    wrapMode: Text.Wrap
-                    font.pixelSize: 24
-                    color: "#666666"
-                }
-
                 Repeater {
                     model: root.detail === null ? [] : [
                         { head: "Fandoms", tags: root.detail.fandoms || [] },
@@ -1116,80 +1188,22 @@ Rectangle {
                                 radius: 8
                                 border.width: 1.5
                                 border.color: "#888888"
-                                color: "white"
+                                color: tagTap.pressed ? "#dddddd" : "white"
 
-                                // tapping the name browses the tag; the two small
-                                // buttons add it to the include / exclude lists
-                                Rectangle {
+                                Text {
                                     anchors.left: parent.left
-                                    anchors.top: parent.top
-                                    anchors.bottom: parent.bottom
-                                    anchors.right: minusBtn.left
-                                    color: nameTap.pressed ? "#e2e2e2" : "transparent"
-
-                                    Text {
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 16
-                                        anchors.right: parent.right
-                                        anchors.rightMargin: 8
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.name
-                                        elide: Text.ElideRight
-                                        font.pixelSize: 30
-                                        color: "black"
-                                    }
-                                    TapHandler {
-                                        id: nameTap
-                                        onTapped: root.openTag(modelData.name, modelData.href)
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: minusBtn
-                                    anchors.right: plusBtn.left
-                                    anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 62
-                                    height: 62
-                                    radius: 8
-                                    border.width: 1.5
-                                    border.color: "black"
-                                    color: minusTap.pressed ? "#dddddd" : "white"
-
-                                    Image {
-                                        anchors.centerIn: parent
-                                        source: "qrc:/ui/icons/minus.svg"
-                                        sourceSize.width: 36
-                                        sourceSize.height: 36
-                                    }
-                                    TapHandler {
-                                        id: minusTap
-                                        onTapped: root.addTagFromDetail("exclude", modelData.name)
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: plusBtn
+                                    anchors.leftMargin: 16
                                     anchors.right: parent.right
-                                    anchors.rightMargin: 8
+                                    anchors.rightMargin: 16
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 62
-                                    height: 62
-                                    radius: 8
-                                    border.width: 1.5
-                                    border.color: "black"
-                                    color: plusTap.pressed ? "#dddddd" : "white"
-
-                                    Image {
-                                        anchors.centerIn: parent
-                                        source: "qrc:/ui/icons/plus.svg"
-                                        sourceSize.width: 36
-                                        sourceSize.height: 36
-                                    }
-                                    TapHandler {
-                                        id: plusTap
-                                        onTapped: root.addTagFromDetail("include", modelData.name)
-                                    }
+                                    text: modelData.name
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 30
+                                    color: "black"
+                                }
+                                TapHandler {
+                                    id: tagTap
+                                    onTapped: root.openTag(modelData.name, modelData.href)
                                 }
                             }
                         }
@@ -1246,8 +1260,8 @@ Rectangle {
     }
 
     // ---- tag entry: the native xochitl keyboard comes up for the focused TextInput ----
-    function commitKb() {
-        var name = root.kbText.trim()
+    function commitKb(chosen) {
+        var name = (chosen || root.kbText).trim()
         if (name === "")
             return
         var kind = root.kbMode
@@ -1258,6 +1272,8 @@ Rectangle {
         toastTimer.restart()
         root.kbMode = ""
         root.kbText = ""
+        root.kbMatches = []
+        root.kbSearching = false
     }
 
     Rectangle {
@@ -1271,9 +1287,18 @@ Rectangle {
         onVisibleChanged: {
             if (visible) {
                 root.kbText = ""
+                root.kbMatches = []
+                root.kbSearching = false
                 kbInput.text = ""
                 kbInput.forceActiveFocus()
             }
+        }
+
+        Timer {
+            id: kbDebounce
+            interval: 350
+            repeat: false
+            onTriggered: root.tagSearch(root.kbText.trim())
         }
 
         Item {
@@ -1364,7 +1389,12 @@ Rectangle {
                     selectionColor: "#cccccc"
                     selectedTextColor: "black"
                     inputMethodHints: Qt.ImhNoPredictiveText
-                    onTextEdited: root.kbText = kbInput.text
+                    onTextEdited: {
+                        root.kbText = kbInput.text
+                        root.kbMatches = []
+                        root.kbSearching = root.kbText.trim().length >= 2
+                        kbDebounce.restart()
+                    }
                     onAccepted: root.commitKb()
                 }
                 Text {
@@ -1398,6 +1428,74 @@ Rectangle {
                     id: kbAddTap
                     enabled: root.kbText.trim() !== ""
                     onTapped: root.commitKb()
+                }
+            }
+        }
+
+        // matching tags from AO3's autocomplete; tap one to add it
+        Flickable {
+            anchors.top: kbEntry.bottom
+            anchors.topMargin: 8
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            contentHeight: kbMatchCol.height + 40
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: kbMatchCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                spacing: 10
+
+                Text {
+                    x: 24
+                    width: parent.width - 48
+                    visible: root.kbSearching
+                    text: "Searching…"
+                    font.pixelSize: 30
+                    color: "#666666"
+                }
+
+                Text {
+                    x: 24
+                    width: parent.width - 48
+                    visible: root.kbText.trim().length >= 2 && !root.kbSearching && root.kbMatches.length === 0
+                    wrapMode: Text.Wrap
+                    text: "No matching tags — tap Add to use what you typed"
+                    font.pixelSize: 28
+                    color: "#666666"
+                }
+
+                Repeater {
+                    model: root.kbMatches
+                    delegate: Rectangle {
+                        x: 24
+                        width: kbMatchCol.width - 48
+                        height: 84
+                        radius: 8
+                        border.width: 1.5
+                        border.color: "#888888"
+                        color: matchTap.pressed ? "#dddddd" : "white"
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 16
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData
+                            elide: Text.ElideRight
+                            font.pixelSize: 30
+                            color: "black"
+                        }
+                        TapHandler {
+                            id: matchTap
+                            onTapped: root.commitKb(modelData)
+                        }
+                    }
                 }
             }
         }
