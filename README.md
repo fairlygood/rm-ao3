@@ -20,8 +20,9 @@ The adult content warning is handled automatically.
 
 ## Requirements
 
-- A reMarkable Paper Pro, Paper Pro Move or Paper Pure.
-- [AppLoad](https://github.com/asivery/rm-appload) on the tablet.
+- A reMarkable tablet with [AppLoad](https://github.com/asivery/rm-appload). Paper Pro,
+  Paper Pro Move and Paper Pure (aarch64) are what's been tested; the reMarkable 1 / 2
+  (armv7) build is included but untested.
 - For saving to the library: `librarian` and `xovi-message-broker` (both are in Vellum:
   `vellum add librarian xovi-message-broker`).
 
@@ -41,8 +42,9 @@ Copy `manifest.json`, `icon.png`, `resources.rcc` and `backend/entry` into
 ## Building
 
 ```sh
-./build.sh arm64      # dist-arm64/ao3-rm for the tablet
-./release.sh 1.0.0    # release/ao3-1.0.0-arm64.zip + sha512
+./build.sh arm64      # dist-arm64/ao3-rm (Paper Pro, Move, Pure)
+./build.sh armv7      # dist-armv7/ao3-rm (reMarkable 1 / 2, untested)
+./release.sh 1.0.0    # both zips + sha512
 ```
 
 ## Credits

@@ -1,9 +1,9 @@
 # Vellum package definition for AO3 Browser (draft — for a PR to vellum-dev/vellum/packages/ao3/VELBUILD)
 #
-# Before submitting: publish this repo + a v1.0.0 release with
-# release/ao3-1.0.0-arm64.zip attached on GitHub (upstream_author below assumes
-# github.com/fairlygood), then run ./scripts/update-checksums.sh ao3 in the
-# Vellum repo (or paste the sha512sums printed by ./release.sh).
+# Before submitting: the v1.0.0 GitHub release must carry both
+# ao3-1.0.0-arm64.zip and ao3-1.0.0-armv7.zip (built by ./release.sh 1.0.0),
+# and the sha512sums below must match them (./release.sh prints them, or run
+# ./scripts/update-checksums.sh ao3 in the Vellum repo).
 maintainer="fairlygood <hello@fairlygood.net>"
 pkgname=ao3
 pkgver=1.0.0
@@ -12,18 +12,23 @@ upstream_author="fairlygood"
 category="apps"
 pkgdesc="Browse Archive of Our Own: filters, work info, save works as EPUB"
 url="https://github.com/$upstream_author/rm-ao3"
-arch="aarch64"
+arch="aarch64 armv7"
 license="MIT"
 depends="appload librarian xovi-message-broker"
 readmeurl="https://raw.githubusercontent.com/$upstream_author/rm-ao3/v$pkgver/README.md"
 
 source="
 https://github.com/$upstream_author/rm-ao3/releases/download/v$pkgver/ao3-$pkgver-arm64.zip
+https://github.com/$upstream_author/rm-ao3/releases/download/v$pkgver/ao3-$pkgver-armv7.zip
 https://raw.githubusercontent.com/$upstream_author/rm-ao3/v$pkgver/LICENSE
 "
 
 unpack() {
-	unzip -q -o "$srcdir/ao3-$pkgver-arm64.zip" -d "$srcdir/_unpacked"
+	case "$CARCH" in
+	armv7) archive="$srcdir/ao3-$pkgver-armv7.zip" ;;
+	*) archive="$srcdir/ao3-$pkgver-arm64.zip" ;;
+	esac
+	unzip -q -o "$archive" -d "$srcdir/_unpacked"
 	mkdir -p "$srcdir/app"
 	cp -a "$srcdir/_unpacked/ao3-$pkgver/." "$srcdir/app/"
 }
@@ -47,6 +52,7 @@ predeinstall() {
 }
 
 sha512sums='
-d759889cbead661f5c53314135788efb3aeb81eb489c2fc8653b5d88db0862ce60abe60f08c120c7ad2361b9493b5cf36f8f46315a2ed2d9e8ed0f3d4e5a7410  ao3-1.0.0-arm64.zip
+620413fbdb9b23f6af1a8934753a10e5acc4f27f0fe3c96575f04253ff0412a03da88f7f3219bea3598306f9e1432d0db2c535203390b3f78511dc3e6837ac5d  ao3-1.0.0-arm64.zip
+59ecc7c0bdd14bc73a9a2c4a88141b8f6eaf6a374cf6c48feebcedb2d9cd0fc06ed80c7bf94e0d20b76a0294d702d8252b3bdfe66b6085062240a26c9802e647  ao3-1.0.0-armv7.zip
 bb7d169c4214347f55d8f6a3fcfbab15d20bce3dee56a8b5412f301aedb20f34f690ffeccb9a1de2ddebf618055f006ea32c760dc0368099526785fd07e82770  LICENSE
 '

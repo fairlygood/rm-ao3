@@ -1,6 +1,7 @@
 # build output
 dist-pc/
 dist-arm64/
+dist-armv7/
 
 # PC harness screenshots and logs (*.png except the app icon)
 *.png
