@@ -22,17 +22,14 @@ The adult content warning is handled automatically.
 
 - A reMarkable Paper Pro, Paper Pro Move or Paper Pure.
 - [AppLoad](https://github.com/asivery/rm-appload) on the tablet.
-- `librarian` and `xovi-message-broker` for saving to the library (Vellum packages; the
-  install below brings them in).
+- For saving to the library: `librarian` and `xovi-message-broker` (both are in Vellum:
+  `vellum add librarian xovi-message-broker`).
 
 ## Install
 
-```sh
-vellum add ao3
-```
-
-Or copy `manifest.json`, `icon.png`, `resources.rcc` and `backend/entry` to
-`/home/root/xovi/exthome/appload/ao3-rm/` on the tablet and reopen AppLoad.
+Copy `manifest.json`, `icon.png`, `resources.rcc` and `backend/entry` into
+`/home/root/xovi/exthome/appload/ao3-rm/` on the tablet, then **Reload** in the AppLoad menu
+(or reopen AppLoad). `./release.sh <version>` builds that folder up as a zip.
 
 ## Notes
 
