@@ -177,6 +177,35 @@ func TestLibrarianFIFO(t *testing.T) {
 		t.Errorf("broker got %q", line)
 	}
 
+	// rm-librarian's real reply has no trailing newline and then closes the
+	// pipe (seen on the Move): must return promptly, not wait for the deadline
+	go func() {
+		rf, err := os.OpenFile(in, os.O_RDONLY, 0)
+		if err != nil {
+			return
+		}
+		buf := make([]byte, 256)
+		rf.Read(buf)
+		rf.Close()
+		wf, err := os.OpenFile(out, os.O_WRONLY, 0)
+		if err == nil {
+			wf.WriteString("9f2e3d10-doc-uuid")
+			wf.Close()
+		}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	start := time.Now()
+	reply, err = librarian("importDocument", "/tmp/x.epub,AO3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "9f2e3d10-doc-uuid" {
+		t.Errorf("no-newline reply = %q", reply)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("no-newline reply took %v (waited for the deadline?)", d)
+	}
+
 	// no broker attached: because the reply reader still works (a FIFO can be
 	// opened read-only), the write side is what fails -> error, not a hang
 	t.Setenv("AO3_MB_IN", filepath.Join(dir, "missing"))

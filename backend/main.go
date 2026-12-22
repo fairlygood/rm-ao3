@@ -774,6 +774,12 @@ func librarian(signal, value string) (string, error) {
 			if bytes.Contains(buf, []byte("\n")) {
 				break
 			}
+			continue // keep reading: the broker's reply may not end in a newline
+		}
+		if errors.Is(rerr, io.EOF) && len(buf) > 0 {
+			// rm-librarian writes its reply without a trailing newline and then
+			// closes the pipe (verified on the Move): that EOF is the end of it.
+			break
 		}
 		// A FIFO opened read-only returns EOF while no writer is attached: that
 		// just means the reply hasn't been written yet.
