@@ -1,6 +1,6 @@
 {
   "id": "ao3-rm",
-  "name": "AO3",
+  "name": "AO3 Browser",
   "entry": "/ui/main.qml",
   "loadsBackend": true,
   "canHaveMultipleFrontends": false,

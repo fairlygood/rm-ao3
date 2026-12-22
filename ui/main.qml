@@ -471,21 +471,12 @@ Rectangle {
             border.color: root.hasPrev ? "black" : "#bbbbbb"
             color: prevTap.pressed && root.hasPrev ? "#dddddd" : "white"
 
-            Row {
+            Image {
                 anchors.centerIn: parent
-                spacing: 6
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "qrc:/ui/icons/chevron-left.svg"
-                    sourceSize.width: 36
-                    sourceSize.height: 36
-                    opacity: root.hasPrev ? 1 : 0.25
-                }
-                Text {
-                    text: "Prev"
-                    font.pixelSize: 34
-                    color: root.hasPrev ? "black" : "#aaaaaa"
-                }
+                source: "qrc:/ui/icons/chevron-left.svg"
+                sourceSize.width: 48
+                sourceSize.height: 48
+                opacity: root.hasPrev ? 1 : 0.25
             }
             TapHandler {
                 id: prevTap
@@ -513,21 +504,12 @@ Rectangle {
             border.color: root.hasNext ? "black" : "#bbbbbb"
             color: nextTap.pressed && root.hasNext ? "#dddddd" : "white"
 
-            Row {
+            Image {
                 anchors.centerIn: parent
-                spacing: 6
-                Text {
-                    text: "Next"
-                    font.pixelSize: 34
-                    color: root.hasNext ? "black" : "#aaaaaa"
-                }
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "qrc:/ui/icons/chevron-right.svg"
-                    sourceSize.width: 36
-                    sourceSize.height: 36
-                    opacity: root.hasNext ? 1 : 0.25
-                }
+                source: "qrc:/ui/icons/chevron-right.svg"
+                sourceSize.width: 48
+                sourceSize.height: 48
+                opacity: root.hasNext ? 1 : 0.25
             }
             TapHandler {
                 id: nextTap
@@ -1018,20 +1000,11 @@ Rectangle {
                 border.color: "black"
                 color: backTap.pressed ? "#dddddd" : "white"
 
-                Row {
+                Image {
                     anchors.centerIn: parent
-                    spacing: 6
-                    Image {
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: "qrc:/ui/icons/chevron-left.svg"
-                        sourceSize.width: 36
-                        sourceSize.height: 36
-                    }
-                    Text {
-                        text: "Back"
-                        font.pixelSize: 34
-                        color: "black"
-                    }
+                    source: "qrc:/ui/icons/chevron-left.svg"
+                    sourceSize.width: 48
+                    sourceSize.height: 48
                 }
                 TapHandler {
                     id: backTap
@@ -1105,13 +1078,13 @@ Rectangle {
                 anchors.topMargin: 20
                 anchors.leftMargin: 24
                 anchors.rightMargin: 24
-                spacing: 12
+                spacing: 22
 
                 Text {
                     width: parent.width
                     text: (root.detail && root.detail.title) || ""
                     wrapMode: Text.Wrap
-                    font.pixelSize: 40
+                    font.pixelSize: 50
                     font.bold: true
                     color: "black"
                 }
@@ -1120,7 +1093,7 @@ Rectangle {
                     width: parent.width
                     text: "by " + ((root.detail && root.detail.author) || "Anonymous")
                     wrapMode: Text.Wrap
-                    font.pixelSize: 30
+                    font.pixelSize: 34
                     color: "#333333"
                 }
 
@@ -1130,7 +1103,7 @@ Rectangle {
                         root.detail.category, root.detail.complete ? "Complete" : "In progress"]
                         .filter(function (x) { return x && x !== "" }).join(" · ")
                     wrapMode: Text.Wrap
-                    font.pixelSize: 26
+                    font.pixelSize: 30
                     color: "#555555"
                 }
 
@@ -1138,7 +1111,7 @@ Rectangle {
                     width: parent.width
                     text: root.detail === null ? "" : root.statsLine(root.detail)
                     wrapMode: Text.Wrap
-                    font.pixelSize: 26
+                    font.pixelSize: 30
                     color: "#666666"
                 }
 
@@ -1147,7 +1120,8 @@ Rectangle {
                     text: root.detail === null ? "" : ((root.detail.summary || "") !== "" ? root.detail.summary : "No summary.")
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    font.pixelSize: 28
+                    font.pixelSize: 32
+                    lineHeight: 1.2
                     color: "#222222"
                 }
 
@@ -1161,11 +1135,11 @@ Rectangle {
                     delegate: Column {
                         width: detailCol.width
                         visible: modelData.tags.length > 0
-                        spacing: 4
+                        spacing: 10
 
                         Text {
                             text: modelData.head.toUpperCase()
-                            font.pixelSize: 24
+                            font.pixelSize: 28
                             font.letterSpacing: 1
                             font.bold: true
                             color: "#555555"
@@ -1175,8 +1149,8 @@ Rectangle {
                             width: parent.width
                             text: modelData.tags.map(function (t) { return t.name }).join(", ")
                             wrapMode: Text.Wrap
-                            font.pixelSize: 28
-                            lineHeight: 1.15
+                            font.pixelSize: 32
+                            lineHeight: 1.2
                             color: "#222222"
                         }
                     }
