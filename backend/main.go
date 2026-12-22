@@ -233,6 +233,10 @@ func setAO3Headers(req *http.Request) {
 
 var botCheckRe = regexp.MustCompile(`bot servers are currently overloaded|cf-chl|_cf_chl_opt`)
 
+// errCannotConnect is what the user sees when the network call itself fails
+// (DNS, timeout, no network) — never the raw error, which embeds the long URL.
+var errCannotConnect = errors.New("Can't connect to AO3")
+
 func (a *ao3) get(path string) ([]byte, error) {
 	if !strings.HasPrefix(path, "http") {
 		path = ao3Host + path
@@ -244,7 +248,7 @@ func (a *ao3) get(path string) ([]byte, error) {
 	setAO3Headers(req)
 	resp, err := a.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errCannotConnect
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -367,7 +371,7 @@ func (a *ao3) autocomplete(kind, term string) ([]string, error) {
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	resp, err := a.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, errCannotConnect
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

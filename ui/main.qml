@@ -253,7 +253,7 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: "AO3"
+                text: "AO3 Browser"
                 elide: Text.ElideRight
                 font.pixelSize: 50
                 font.bold: true

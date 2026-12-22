@@ -21,15 +21,17 @@ run-pc.sh                                  appload-run wrapper (PC harness)
   filters stay applied. Clear the tag from the Filter screen.
 - **Filters** (Filter button):
   - sort: Latest / Kudos / Words / Hits
-  - rating: any / Gen / Teen / Mature / Explicit (AO3 ids 10/11/12/13)
-  - include tags / exclude tags — any number, removed by tapping the ✕ on a chip.
-    Added either with the built-in on-screen keyboard (typing a name — AO3 matching is
-    case-insensitive) or from a work's detail view with the small `−` / `+` buttons on each
-    tag row (tags still browse on a name tap).
+  - rating: any / General / Teen / Mature / Explicit (AO3 ids 10/11/12/13)
+  - fandoms, include tags, exclude tags — any number, each a chip with an ✕ to remove;
+    the add buttons open a field that searches AO3's tag autocomplete and lists matches to
+    pick (typing + Add also accepts the text as-is), using xochitl's native keyboard
+  - archive warnings (multi-select: No Archive Warnings Apply, Creator Chose Not To Use,
+    Graphic Depictions Of Violence, Major Character Death, Rape/Non-Con, Underage)
   - complete works only
   - current tag (shown with a Clear tag button)
-- **Detail view**: title, author, rating, warnings, category, completion, stats, summary,
-  fandoms, relationships, characters, freeform tags (all tappable).
+  - listing scrolls in the fast e-ink Animation mode, repainted in Content when it stops
+- **Detail view** ("work info"): title, author, rating, warnings, category, completion,
+  stats, summary, then fandoms / relationships / characters / other tags as plain text.
 - **Save to library**: downloads `/downloads/<id>/work.html`, wraps the XHTML in a small
   EPUB 2 (mimetype, container.xml, content.opf, toc.ncx, chapter.xhtml), and hands the
   file to the reMarkable document library.
@@ -51,12 +53,18 @@ run-pc.sh                                  appload-run wrapper (PC harness)
     on tag pages too. Lowercase names match (`fluff` finds Fluff); an unknown tag just
     gives "no results", it is not an error.
 
-## On-screen keyboard
+## Text entry
 
-AppLoad's virtual keyboard only exists for external (QTFB) apps, so the tag entry screen
-draws its own: qwerty rows plus digits and `- / . ' & ( ) ! + : ?` and a space key, with
-backspace / Add in the entry row. Typing is plain QML (appends to a string in a Text
-display), so it needs no focus/input-method support on the device.
+Tag/fandom entry is a focused `TextInput` — xochitl's native keyboard comes up for it
+(AppLoad's own virtual keyboard is only wired for external/QTFB apps). As you type (350 ms
+pause) the backend calls AO3's `/autocomplete/{fandom|tag}?term=` and shows matching
+canonical tags to tap.
+
+## Icons and assets
+
+Lucide SVGs in `ui/icons/` (check, x, chevron-left/right — `currentColor` rewritten to
+black/white since Qt SVG doesn't resolve it), bundled via `application.qrc`.
+`icon.png` is the AO3 logo (white) on the AO3 burgundy rounded square.
 - AO3 rate-limits aggressively (HTTP 429 after a handful of quick requests). Listing
   pages are cached in memory for the session; a 429 is surfaced to the UI as
   "AO3 is rate-limiting this tablet — wait a minute and try again".
