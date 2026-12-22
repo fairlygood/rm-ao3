@@ -1,0 +1,8 @@
+{
+  "id": "ao3-rm",
+  "name": "AO3",
+  "entry": "/ui/main.qml",
+  "loadsBackend": true,
+  "canHaveMultipleFrontends": false,
+  "supportsScaling": true
+}

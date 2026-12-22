@@ -1,0 +1,214 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"os"
+	"path/filepath"
+	"net/url"
+	"strings"
+	"syscall"
+	"time"
+	"testing"
+)
+
+func sampleDir(t *testing.T) string {
+	d := os.Getenv("AO3_SAMPLE_DIR")
+	if d == "" {
+		t.Skip("AO3_SAMPLE_DIR not set")
+	}
+	return d
+}
+
+func TestParseListing(t *testing.T) {
+	d := sampleDir(t)
+	body, err := os.ReadFile(filepath.Join(d, "tagworks3.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := parseListing(body, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Works) != 20 {
+		t.Fatalf("want 20 works, got %d", len(list.Works))
+	}
+	if !list.HasNext {
+		t.Errorf("want has_next on filtered tag listing")
+	}
+	w := list.Works[0]
+	t.Logf("first: id=%s title=%q author=%q rating=%q complete=%v chapters=%q kudos=%q",
+		w.ID, w.Title, w.Author, w.Rating, w.Complete, w.Chapters, w.Kudos)
+	if w.ID == "" || w.Title == "" || w.Rating == "" {
+		t.Errorf("incomplete parse: %+v", w)
+	}
+	if len(w.Fandoms) == 0 {
+		t.Errorf("no fandoms parsed")
+	}
+	if len(w.Relationships)+len(w.Characters)+len(w.Freeforms) == 0 {
+		t.Errorf("no tags parsed")
+	}
+	t.Logf("relationships=%d characters=%d freeforms=%d warnings=%d summary=%d chars",
+		len(w.Relationships), len(w.Characters), len(w.Freeforms), len(w.WarningTags), len(w.Summary))
+	for _, f := range w.Fandoms {
+		if f.Href == "" || f.Name == "" {
+			t.Errorf("tag ref incomplete: %+v", f)
+		}
+	}
+	// complete filter was set on the tag listing: every work should be complete
+	for _, x := range list.Works {
+		if !x.Complete {
+			t.Errorf("work %s should be complete: chapters=%q", x.ID, x.Chapters)
+		}
+		if x.Rating != "General Audiences" && x.Rating != "Teen And Up Audiences" {
+			// rating filter requested 11 (Teen), report only
+			t.Logf("work %s rating=%q", x.ID, x.Rating)
+		}
+	}
+}
+
+func TestBuildEPUB(t *testing.T) {
+	d := sampleDir(t)
+	body, err := os.ReadFile(filepath.Join(d, "dl2.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	epub, err := buildEPUB("Test <Title> & co", "Someone", "97648291", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(epub), int64(len(epub)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]int{}
+	for i, f := range zr.File {
+		names[f.Name] = i
+	}
+	for _, want := range []string{"mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/toc.ncx", "OEBPS/chapter.xhtml"} {
+		if _, ok := names[want]; !ok {
+			t.Errorf("missing %s in epub (have %v)", want, names)
+		}
+	}
+	if zr.File[0].Name != "mimetype" || zr.File[0].Method != zip.Store {
+		t.Errorf("mimetype must be first and stored; got %s method %d", zr.File[0].Name, zr.File[0].Method)
+	}
+	rc, _ := zr.File[names["OEBPS/chapter.xhtml"]].Open()
+	var buf bytes.Buffer
+	buf.ReadFrom(rc)
+	rc.Close()
+	if !bytes.Contains(buf.Bytes(), []byte("userstuff")) {
+		t.Errorf("chapter doesn't contain the work text")
+	}
+	if !bytes.Contains(buf.Bytes(), []byte("Test &lt;Title&gt; &amp; co")) {
+		t.Errorf("title not escaped into chapter")
+	}
+	t.Logf("epub %d bytes, chapter %d bytes", len(epub), buf.Len())
+	out := filepath.Join(d, "built.epub")
+	os.WriteFile(out, epub, 0o644)
+}
+
+func TestListingPath(t *testing.T) {
+	p := listingPath(browseReq{})
+	if p != "/works/search?commit=Search&work_search%5Bsort_column%5D=revised_at&work_search%5Bsort_direction%5D=desc" {
+		t.Errorf("global default path = %s", p)
+	}
+	p = listingPath(browseReq{TagHref: "/tags/Dr%20Eggman/works", Rating: "11", Complete: true, Sort: "kudos_count", Page: 3})
+	if want := "/tags/Dr%20Eggman/works?include_work_search%5Brating_ids%5D%5B%5D=11&page=3&work_search%5Bcomplete%5D=T&work_search%5Bsort_column%5D=kudos_count&work_search%5Bsort_direction%5D=desc"; p != want {
+		t.Errorf("tag path = %s\nwant %s", p, want)
+	}
+}
+
+func TestEPUBFileName(t *testing.T) {
+	got := epubFileName("a/b: c, d", "1")
+	if got != "a b c d.epub" {
+		t.Errorf("sanitise: %q", got)
+	}
+	if got := epubFileName("", "42"); got != "AO3 work 42.epub" {
+		t.Errorf("empty title: %q", got)
+	}
+	if got := epubFileName("【jknep】戒指", "7"); !strings.HasSuffix(got, ".epub") || strings.ContainsAny(got, ",/") {
+		t.Errorf("unicode title: %q", got)
+	} else {
+		t.Logf("unicode title -> %q", got)
+	}
+	long := strings.Repeat("abc ", 40)
+	if got := epubFileName(long, "9"); len([]rune(got)) > 100 {
+		t.Errorf("long title not trimmed: %d runes", len([]rune(got)))
+	}
+}
+
+func TestLibrarianFIFO(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "mb")
+	out := filepath.Join(dir, "mb-out")
+	for _, p := range []string{in, out} {
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := make(chan string, 1)
+	go func() {
+		rf, err := os.OpenFile(in, os.O_RDONLY, 0) // blocks until the backend opens the write side
+		if err != nil {
+			return
+		}
+		buf := make([]byte, 256)
+		n, _ := rf.Read(buf)
+		rf.Close()
+		got <- strings.TrimSpace(string(buf[:n]))
+		wf, err := os.OpenFile(out, os.O_WRONLY, 0)
+		if err == nil {
+			wf.WriteString("folder-uuid-123\n")
+			wf.Close()
+		}
+	}()
+	time.Sleep(150 * time.Millisecond) // let the fake broker attach its reader
+	t.Setenv("AO3_MB_IN", in)
+	t.Setenv("AO3_MB_OUT", out)
+	reply, err := librarian("ensureFolder", "AO3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "folder-uuid-123" {
+		t.Errorf("reply = %q", reply)
+	}
+	if line := <-got; line != ">eensureFolder:AO3" {
+		t.Errorf("broker got %q", line)
+	}
+
+	// no broker attached: because the reply reader still works (a FIFO can be
+	// opened read-only), the write side is what fails -> error, not a hang
+	t.Setenv("AO3_MB_IN", filepath.Join(dir, "missing"))
+	if _, err := librarian("ensureFolder", "AO3"); err == nil {
+		t.Errorf("expected an error when the broker pipe is missing")
+	}
+}
+
+func TestListingPathIncludeExclude(t *testing.T) {
+	p := listingPath(browseReq{
+		IncludeTags: []string{" fluff ", "Fluff", "Hurt/Comfort"},
+		ExcludeTags: []string{"Major Character Death"},
+		Sort:        "kudos_count",
+	})
+	u, err := url.Parse(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if got := q.Get("work_search[other_tag_names]"); got != "fluff, Hurt/Comfort" {
+		t.Errorf("include = %q", got)
+	}
+	if got := q.Get("work_search[excluded_tag_names]"); got != "Major Character Death" {
+		t.Errorf("exclude = %q", got)
+	}
+	// tag pages use the very same field names
+	p = listingPath(browseReq{TagHref: "/tags/Angst/works", IncludeTags: []string{"fluff"}})
+	u, _ = url.Parse(p)
+	if got := u.Query().Get("work_search[other_tag_names]"); got != "fluff" {
+		t.Errorf("tag page include = %q", got)
+	}
+	if strings.Contains(p, "include_work_search%5Bother") {
+		t.Errorf("include fields must not use include_ prefix: %s", p)
+	}
+}
