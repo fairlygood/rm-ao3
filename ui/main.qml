@@ -1,5 +1,6 @@
 import QtQuick
 import net.asivery.AppLoad 1.0
+import xofm.libs.epaper 1.0 // xochitl's e-ink refresh-mode helper (stubbed on PC)
 
 Rectangle {
     id: root
@@ -21,6 +22,7 @@ Rectangle {
     property string sortId: ""      // "" latest, kudos_count, word_count, hits
     property var includeTags: []
     property var excludeTags: []
+    property var fandomTags: []
     property string kbMode: ""      // "" | "include" | "exclude" (on-screen keyboard)
     property string kbText: ""
     property int page: 1
@@ -65,6 +67,7 @@ Rectangle {
         bits.push(root.sortLabel(root.sortId))
         if (root.ratingId !== "") bits.push(root.ratingLabel(root.ratingId))
         if (root.completeOnly) bits.push("Complete only")
+        if (root.fandomTags.length > 0) bits.push("fandom: " + root.fandomTags.join(", "))
         if (root.includeTags.length > 0) bits.push("+" + root.includeTags.join(", +"))
         if (root.excludeTags.length > 0) bits.push("−" + root.excludeTags.join(", −"))
         if (bits.length === 1)
@@ -75,27 +78,39 @@ Rectangle {
     function hasFilters() {
         return root.ratingId !== "" || root.completeOnly || root.sortId !== ""
             || root.tagHref !== "" || root.includeTags.length > 0 || root.excludeTags.length > 0
+            || root.fandomTags.length > 0
+    }
+
+    // the include / exclude / fandom lists
+    function tagList(kind) {
+        if (kind === "include") return root.includeTags
+        if (kind === "fandom") return root.fandomTags
+        return root.excludeTags
+    }
+
+    function setTagList(kind, list) {
+        if (kind === "include") root.includeTags = list
+        else if (kind === "fandom") root.fandomTags = list
+        else root.excludeTags = list
     }
 
     function addTagToList(kind, name) {
         name = (name || "").trim()
         if (name === "")
             return false
-        var list = kind === "include" ? root.includeTags.slice() : root.excludeTags.slice()
+        var list = root.tagList(kind).slice()
         for (var i = 0; i < list.length; i++)
             if (list[i].toLowerCase() === name.toLowerCase())
                 return false
         list.push(name)
-        if (kind === "include") root.includeTags = list
-        else root.excludeTags = list
+        root.setTagList(kind, list)
         return true
     }
 
     function removeTag(kind, index) {
-        var list = kind === "include" ? root.includeTags.slice() : root.excludeTags.slice()
+        var list = root.tagList(kind).slice()
         list.splice(index, 1)
-        if (kind === "include") root.includeTags = list
-        else root.excludeTags = list
+        root.setTagList(kind, list)
     }
 
     function addTagFromDetail(kind, name) {
@@ -113,7 +128,8 @@ Rectangle {
         backend.sendMessage(root.msgBrowse, JSON.stringify({
             tag_href: root.tagHref, tag_name: root.tagName, rating: root.ratingId,
             complete: root.completeOnly, sort: root.sortId,
-            include_tags: root.includeTags, exclude_tags: root.excludeTags, page: p
+            include_tags: root.includeTags, exclude_tags: root.excludeTags,
+            fandom_tags: root.fandomTags, page: p
         }))
     }
 
@@ -163,6 +179,7 @@ Rectangle {
                 root.sortId = p.sort || ""
                 root.includeTags = p.include_tags || []
                 root.excludeTags = p.exclude_tags || []
+                root.fandomTags = p.fandom_tags || []
                 root.works = p.works || []
                 root.page = p.page || 1
                 root.hasNext = p.has_next === true
@@ -198,6 +215,7 @@ Rectangle {
     // ---- header ----
     Item {
         id: header
+        enabled: !root.showFilter && !root.showDetail
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -261,17 +279,24 @@ Rectangle {
     }
 
     // ---- works list ----
-    ListView {
-        id: list
-        enabled: !root.showFilter && !root.showDetail
+    // ScreenModeItem (xochitl's own QML type) picks the e-ink waveform/refresh
+    // mode for the area it covers: Animation keeps scrolling responsive.
+    ScreenModeItem {
+        id: listMode
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: pager.top
-        clip: true
-        model: root.works
-        cacheBuffer: 2000
-        boundsBehavior: Flickable.StopAtBounds
+        mode: ScreenModeItem.Animation
+
+        ListView {
+            id: list
+            enabled: !root.showFilter && !root.showDetail
+            anchors.fill: parent
+            clip: true
+            model: root.works
+            cacheBuffer: 2000
+            boundsBehavior: Flickable.StopAtBounds
 
         delegate: Item {
             width: list.width
@@ -368,6 +393,7 @@ Rectangle {
                 height: 1
                 color: "#bbbbbb"
             }
+        }
         }
     }
 
@@ -659,6 +685,37 @@ Rectangle {
                 }
 
                 Item { width: 1; height: 8 }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    text: "FANDOMS"
+                    font.pixelSize: 26
+                    font.letterSpacing: 1
+                    color: "#555555"
+                }
+
+                Item {
+                    width: parent.width
+                    height: fanChips.implicitHeight
+                    ChipFlow { id: fanChips; x: 24; width: parent.width - 48; tags: root.fandomTags; kind: "fandom" }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    width: 230
+                    height: 76
+                    radius: 10
+                    border.width: 2
+                    border.color: "black"
+                    color: addFanTap.pressed ? "#dddddd" : "white"
+                    Text { anchors.centerIn: parent; text: "+ Add a fandom"; font.pixelSize: 28; color: "black" }
+                    TapHandler {
+                        id: addFanTap
+                        onTapped: { root.kbText = ""; root.kbMode = "fandom" }
+                    }
+                }
 
                 Text {
                     anchors.left: parent.left
@@ -987,6 +1044,15 @@ Rectangle {
                     color: "#222222"
                 }
 
+                Text {
+                    width: parent.width
+                    visible: root.detail !== null
+                    text: "Tap a tag to browse it · + adds it to your include filter · − to exclude it"
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 24
+                    color: "#666666"
+                }
+
                 Repeater {
                     model: root.detail === null ? [] : [
                         { head: "Fandoms", tags: root.detail.fandoms || [] },
@@ -1122,7 +1188,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.rightMargin: 42
                     anchors.verticalCenter: parent.verticalCenter
-                    text: (chipFlow.kind === "include" ? "+ " : "− ") + modelData
+                    text: (chipFlow.kind === "include" ? "+ " : (chipFlow.kind === "fandom" ? "" : "− ")) + modelData
                     elide: Text.ElideRight
                     font.pixelSize: 28
                     color: "black"
@@ -1174,7 +1240,8 @@ Rectangle {
                 anchors.right: kbCancel.left
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.kbMode === "include" ? "Include a tag" : "Exclude a tag"
+                text: root.kbMode === "include" ? "Include a tag"
+                      : (root.kbMode === "fandom" ? "Add a fandom" : "Exclude a tag")
                 elide: Text.ElideRight
                 font.pixelSize: 46
                 font.bold: true
@@ -1298,7 +1365,8 @@ Rectangle {
                     onTapped: {
                         var name = root.kbText.trim()
                         var ok = root.addTagToList(root.kbMode, name)
-                        root.toast = ok ? ((root.kbMode === "include" ? "Include: " : "Exclude: ") + name)
+                        root.toast = ok ? ((root.kbMode === "include" ? "Include: "
+                                          : (root.kbMode === "fandom" ? "Fandom: " : "Exclude: ")) + name)
                                         : ("Already in the " + root.kbMode + " list: " + name)
                         toastTimer.restart()
                         root.kbMode = ""

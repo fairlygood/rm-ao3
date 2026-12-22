@@ -152,6 +152,7 @@ type browseReq struct {
 	Sort        string   `json:"sort"`     // "" latest (revised_at), "kudos_count", "word_count", "hits"
 	IncludeTags []string `json:"include_tags"`
 	ExcludeTags []string `json:"exclude_tags"`
+	FandomTags  []string `json:"fandom_tags"`
 	Page        int      `json:"page"`
 }
 
@@ -286,6 +287,10 @@ func listingPath(st browseReq) string {
 	}
 	if exc := cleanTags(st.ExcludeTags); len(exc) > 0 {
 		q.Set("work_search[excluded_tag_names]", strings.Join(exc, ", "))
+	}
+	// AO3's "Fandoms" field: work_search[fandom_names], comma-separated names.
+	if fan := cleanTags(st.FandomTags); len(fan) > 0 {
+		q.Set("work_search[fandom_names]", strings.Join(fan, ", "))
 	}
 	if st.Sort != "" {
 		q.Set("work_search[sort_column]", st.Sort)
@@ -603,7 +608,10 @@ func parsePageNotice(body []byte) string {
 
 // ---- EPUB ----
 
-// buildEPUB wraps the downloaded work HTML (XHTML) in a minimal EPUB 2 file.
+// buildEPUB wraps the downloaded work HTML (XHTML) in a small EPUB 3 file
+// (nav document + legacy NCX, dcterms:modified), shaped like the EPUBs the
+// tablet's reader treats as reflowable text (EPUB 2-only files got converted
+// to fixed pages and lost the text settings menu).
 func buildEPUB(title, author, id string, workHTML []byte) ([]byte, error) {
 	doc, err := html.Parse(bytes.NewReader(workHTML))
 	if err != nil {
@@ -645,23 +653,43 @@ h1, h2, h3 { text-align: left; }
 `
 
 	uid := "ao3-" + id
+	modified := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 	opf := `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
- <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
+ <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
   <dc:title>` + esc(title) + `</dc:title>
-  <dc:creator opf:role="aut">` + esc(author) + `</dc:creator>
+  <dc:creator>` + esc(author) + `</dc:creator>
   <dc:language>en</dc:language>
   <dc:identifier id="bookid">` + uid + `</dc:identifier>
   <dc:source>https://archiveofourown.org/works/` + esc(id) + `</dc:source>
+  <meta property="dcterms:modified">` + modified + `</meta>
  </metadata>
  <manifest>
   <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+  <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
   <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>
  </manifest>
  <spine toc="ncx">
   <itemref idref="chapter"/>
  </spine>
 </package>
+`
+	navDoc := `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<title>` + esc(title) + `</title>
+</head>
+<body>
+<nav epub:type="toc" id="toc">
+<h1>Contents</h1>
+<ol>
+<li><a href="chapter.xhtml">` + esc(title) + `</a></li>
+</ol>
+</nav>
+</body>
+</html>
 `
 	ncx := `<?xml version="1.0" encoding="utf-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
@@ -715,6 +743,9 @@ h1, h2, h3 { text-align: left; }
 		return nil, err
 	}
 	if err := add("OEBPS/toc.ncx", ncx); err != nil {
+		return nil, err
+	}
+	if err := add("OEBPS/nav.xhtml", navDoc); err != nil {
 		return nil, err
 	}
 	if err := add("OEBPS/chapter.xhtml", chapter); err != nil {
@@ -910,7 +941,9 @@ func (a *app) browse(req browseReq) {
 		Sort        string   `json:"sort"`
 		IncludeTags []string `json:"include_tags"`
 		ExcludeTags []string `json:"exclude_tags"`
-	}{list, req.TagHref, req.TagName, req.Rating, req.Complete, req.Sort, cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags)})
+		FandomTags  []string `json:"fandom_tags"`
+	}{list, req.TagHref, req.TagName, req.Rating, req.Complete, req.Sort,
+		cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags), cleanTags(req.FandomTags)})
 	if err != nil {
 		a.sendError(err)
 		return

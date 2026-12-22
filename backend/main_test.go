@@ -85,7 +85,7 @@ func TestBuildEPUB(t *testing.T) {
 	for i, f := range zr.File {
 		names[f.Name] = i
 	}
-	for _, want := range []string{"mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/toc.ncx", "OEBPS/chapter.xhtml"} {
+	for _, want := range []string{"mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/toc.ncx", "OEBPS/nav.xhtml", "OEBPS/chapter.xhtml"} {
 		if _, ok := names[want]; !ok {
 			t.Errorf("missing %s in epub (have %v)", want, names)
 		}
@@ -239,5 +239,16 @@ func TestListingPathIncludeExclude(t *testing.T) {
 	}
 	if strings.Contains(p, "include_work_search%5Bother") {
 		t.Errorf("include fields must not use include_ prefix: %s", p)
+	}
+}
+
+func TestListingPathFandom(t *testing.T) {
+	p := listingPath(browseReq{FandomTags: []string{"Merlin (TV)", "merlin (tv)", " "}})
+	u, err := url.Parse(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("work_search[fandom_names]"); got != "Merlin (TV)" {
+		t.Errorf("fandom = %q", got)
 	}
 }
