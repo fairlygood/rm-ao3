@@ -1,9 +1,3 @@
-# Vellum package definition for AO3 Browser (draft — for a PR to vellum-dev/vellum/packages/ao3/VELBUILD)
-#
-# Before submitting: the v1.0.0 GitHub release must carry both
-# ao3-1.0.0-arm64.zip and ao3-1.0.0-armv7.zip (built by ./release.sh 1.0.0),
-# and the sha512sums below must match them (./release.sh prints them, or run
-# ./scripts/update-checksums.sh ao3 in the Vellum repo).
 maintainer="fairlygood <hello@fairlygood.net>"
 pkgname=ao3
 pkgver=1.0.0
