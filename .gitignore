@@ -1,13 +1,11 @@
 # build output
-dist-pc/
-dist-arm64/
-dist-armv7/
+dist-*/
 
 # PC harness screenshots and logs (*.png except the app icon)
 *.png
 !icon.png
 !docs/*.png
-app.log
+*.log
 
 # release artifacts
 release/
