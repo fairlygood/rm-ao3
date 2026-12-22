@@ -1,0 +1,52 @@
+# Vellum package definition for AO3 Browser (draft — for a PR to vellum-dev/vellum/packages/ao3/VELBUILD)
+#
+# Before submitting: publish this repo + a v1.0.0 release with
+# release/ao3-1.0.0-arm64.zip attached on GitHub (upstream_author below assumes
+# github.com/fairlygood), then run ./scripts/update-checksums.sh ao3 in the
+# Vellum repo (or paste the sha512sums printed by ./release.sh).
+maintainer="Jamie Adams <hello@jamieadams.click>"
+pkgname=ao3
+pkgver=1.0.0
+pkgrel=0
+upstream_author="fairlygood"
+category="apps"
+pkgdesc="Browse Archive of Our Own: filters, work info, save works as EPUB"
+url="https://github.com/$upstream_author/rm-ao3"
+arch="aarch64"
+license="MIT"
+depends="appload librarian xovi-message-broker"
+readmeurl="https://raw.githubusercontent.com/$upstream_author/rm-ao3/v$pkgver/README.md"
+
+source="
+https://github.com/$upstream_author/rm-ao3/releases/download/v$pkgver/ao3-$pkgver-arm64.zip
+https://raw.githubusercontent.com/$upstream_author/rm-ao3/v$pkgver/LICENSE
+"
+
+unpack() {
+	unzip -q -o "$srcdir/ao3-$pkgver-arm64.zip" -d "$srcdir/_unpacked"
+	mkdir -p "$srcdir/app"
+	cp -a "$srcdir/_unpacked/ao3-$pkgver/." "$srcdir/app/"
+}
+
+package() {
+	install -Dm644 "$srcdir/app/manifest.json" \
+		"$pkgdir"/home/root/xovi/exthome/appload/ao3-rm/manifest.json
+	install -Dm644 "$srcdir/app/resources.rcc" \
+		"$pkgdir"/home/root/xovi/exthome/appload/ao3-rm/resources.rcc
+	install -Dm644 "$srcdir/app/icon.png" \
+		"$pkgdir"/home/root/xovi/exthome/appload/ao3-rm/icon.png
+	install -Dm755 "$srcdir/app/backend/entry" \
+		"$pkgdir"/home/root/xovi/exthome/appload/ao3-rm/backend/entry
+}
+
+predeinstall() {
+	if [ "$VELLUM_PURGE" = "1" ]; then
+		rm -rf /home/root/.config/ao3-rm
+		rm -rf /home/root/.cache/ao3-rm
+	fi
+}
+
+sha512sums='
+d759889cbead661f5c53314135788efb3aeb81eb489c2fc8653b5d88db0862ce60abe60f08c120c7ad2361b9493b5cf36f8f46315a2ed2d9e8ed0f3d4e5a7410  ao3-1.0.0-arm64.zip
+0ba010da9891222622d036e8a13dfd21df98d1de6131159ec6bba4a58fef4b38a58d33e5312335ef5f96706d8462fc9f20068b9b34da2044b354e62c08e01970  LICENSE
+'

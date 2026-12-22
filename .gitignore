@@ -5,4 +5,8 @@ dist-arm64/
 # PC harness screenshots and logs (*.png except the app icon)
 *.png
 !icon.png
+!docs/*.png
 app.log
+
+# release artifacts
+release/
