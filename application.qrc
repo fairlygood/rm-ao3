@@ -1,5 +1,12 @@
 <RCC>
     <qresource>
         <file>ui/main.qml</file>
+        <file>ui/icons/check.svg</file>
+        <file>ui/icons/check-white.svg</file>
+        <file>ui/icons/x.svg</file>
+        <file>ui/icons/minus.svg</file>
+        <file>ui/icons/plus.svg</file>
+        <file>ui/icons/chevron-left.svg</file>
+        <file>ui/icons/chevron-right.svg</file>
     </qresource>
 </RCC>

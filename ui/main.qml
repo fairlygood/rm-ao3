@@ -287,7 +287,9 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: pager.top
-        mode: ScreenModeItem.Animation
+        // Animation while the list is moving (fast partial updates); Content once
+        // it stops, which gives the area its full-quality repaint (clears ghosting)
+        mode: (list.moving || list.flicking) ? ScreenModeItem.Animation : ScreenModeItem.Content
 
         ListView {
             id: list
@@ -447,11 +449,21 @@ Rectangle {
             border.color: root.hasPrev ? "black" : "#bbbbbb"
             color: prevTap.pressed && root.hasPrev ? "#dddddd" : "white"
 
-            Text {
+            Row {
                 anchors.centerIn: parent
-                text: "‹ Prev"
-                font.pixelSize: 34
-                color: root.hasPrev ? "black" : "#aaaaaa"
+                spacing: 6
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "qrc:/ui/icons/chevron-left.svg"
+                    sourceSize.width: 36
+                    sourceSize.height: 36
+                    opacity: root.hasPrev ? 1 : 0.25
+                }
+                Text {
+                    text: "Prev"
+                    font.pixelSize: 34
+                    color: root.hasPrev ? "black" : "#aaaaaa"
+                }
             }
             TapHandler {
                 id: prevTap
@@ -479,11 +491,21 @@ Rectangle {
             border.color: root.hasNext ? "black" : "#bbbbbb"
             color: nextTap.pressed && root.hasNext ? "#dddddd" : "white"
 
-            Text {
+            Row {
                 anchors.centerIn: parent
-                text: "Next ›"
-                font.pixelSize: 34
-                color: root.hasNext ? "black" : "#aaaaaa"
+                spacing: 6
+                Text {
+                    text: "Next"
+                    font.pixelSize: 34
+                    color: root.hasNext ? "black" : "#aaaaaa"
+                }
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "qrc:/ui/icons/chevron-right.svg"
+                    sourceSize.width: 36
+                    sourceSize.height: 36
+                    opacity: root.hasNext ? 1 : 0.25
+                }
             }
             TapHandler {
                 id: nextTap
@@ -794,13 +816,12 @@ Rectangle {
                         border.width: 2.5
                         border.color: "black"
                         color: root.completeOnly ? "black" : "white"
-                        Text {
+                        Image {
                             anchors.centerIn: parent
                             visible: root.completeOnly
-                            text: "✓"
-                            font.pixelSize: 42
-                            font.bold: true
-                            color: "white"
+                            source: "qrc:/ui/icons/check-white.svg"
+                            sourceSize.width: 40
+                            sourceSize.height: 40
                         }
                         TapHandler {
                             onTapped: root.completeOnly = !root.completeOnly
@@ -925,11 +946,20 @@ Rectangle {
                 border.color: "black"
                 color: backTap.pressed ? "#dddddd" : "white"
 
-                Text {
+                Row {
                     anchors.centerIn: parent
-                    text: "‹ Back"
-                    font.pixelSize: 34
-                    color: "black"
+                    spacing: 6
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: "qrc:/ui/icons/chevron-left.svg"
+                        sourceSize.width: 36
+                        sourceSize.height: 36
+                    }
+                    Text {
+                        text: "Back"
+                        font.pixelSize: 34
+                        color: "black"
+                    }
                 }
                 TapHandler {
                     id: backTap
@@ -980,15 +1010,20 @@ Rectangle {
             }
         }
 
-        Flickable {
-            id: detailScroll
+        ScreenModeItem {
+            id: detailMode
             anchors.top: detailHeader.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            contentHeight: detailCol.height + 60
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            mode: detailScroll.moving ? ScreenModeItem.Animation : ScreenModeItem.Content
+
+            Flickable {
+                id: detailScroll
+                anchors.fill: parent
+                contentHeight: detailCol.height + 60
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
             Column {
                 id: detailCol
@@ -1121,11 +1156,11 @@ Rectangle {
                                     border.color: "black"
                                     color: minusTap.pressed ? "#dddddd" : "white"
 
-                                    Text {
+                                    Image {
                                         anchors.centerIn: parent
-                                        text: "−"
-                                        font.pixelSize: 40
-                                        color: "black"
+                                        source: "qrc:/ui/icons/minus.svg"
+                                        sourceSize.width: 36
+                                        sourceSize.height: 36
                                     }
                                     TapHandler {
                                         id: minusTap
@@ -1145,11 +1180,11 @@ Rectangle {
                                     border.color: "black"
                                     color: plusTap.pressed ? "#dddddd" : "white"
 
-                                    Text {
+                                    Image {
                                         anchors.centerIn: parent
-                                        text: "+"
-                                        font.pixelSize: 40
-                                        color: "black"
+                                        source: "qrc:/ui/icons/plus.svg"
+                                        sourceSize.width: 36
+                                        sourceSize.height: 36
                                     }
                                     TapHandler {
                                         id: plusTap
@@ -1161,6 +1196,7 @@ Rectangle {
                     }
                 }
             }
+        }
         }
     }
 
@@ -1193,13 +1229,13 @@ Rectangle {
                     font.pixelSize: 28
                     color: "black"
                 }
-                Text {
+                Image {
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "✕"
-                    font.pixelSize: 28
-                    color: "#555555"
+                    source: "qrc:/ui/icons/x.svg"
+                    sourceSize.width: 30
+                    sourceSize.height: 30
                 }
                 TapHandler {
                     id: chipTap
@@ -1209,15 +1245,20 @@ Rectangle {
         }
     }
 
-    // ---- on-screen keyboard (AppLoad's own keyboard is external-apps only) ----
-    readonly property var kbRows: [
-        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-        ["a", "s", "d", "f", "g", "h", "j", "k", "l", "'"],
-        ["z", "x", "c", "v", "b", "n", "m", "-", "/", "."],
-        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-        ["space", "&", "(", ")", "!", "+", ":", "?"]
-    ]
-    readonly property real kbKeyW: Math.floor((root.width - 48 - 9 * 8) / 10)
+    // ---- tag entry: the native xochitl keyboard comes up for the focused TextInput ----
+    function commitKb() {
+        var name = root.kbText.trim()
+        if (name === "")
+            return
+        var kind = root.kbMode
+        var ok = root.addTagToList(kind, name)
+        root.toast = ok ? ((kind === "include" ? "Include: "
+                          : (kind === "fandom" ? "Fandom: " : "Exclude: ")) + name)
+                        : ("Already in the " + kind + " list: " + name)
+        toastTimer.restart()
+        root.kbMode = ""
+        root.kbText = ""
+    }
 
     Rectangle {
         id: kbPage
@@ -1226,6 +1267,14 @@ Rectangle {
         anchors.fill: parent
         color: "white"
         z: 60
+
+        onVisibleChanged: {
+            if (visible) {
+                root.kbText = ""
+                kbInput.text = ""
+                kbInput.forceActiveFocus()
+            }
+        }
 
         Item {
             id: kbHeader
@@ -1294,52 +1343,38 @@ Rectangle {
                 id: kbBox
                 anchors.left: parent.left
                 anchors.leftMargin: 24
-                anchors.right: kbBack.left
+                anchors.right: kbAdd.left
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 height: 110
                 radius: 10
                 border.width: 2
-                border.color: "black"
+                border.color: kbInput.activeFocus ? "black" : "#888888"
                 color: "white"
 
-                Text {
+                TextInput {
+                    id: kbInput
                     anchors.left: parent.left
                     anchors.leftMargin: 20
                     anchors.right: parent.right
                     anchors.rightMargin: 20
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.kbText === "" ? "Type a tag…" : root.kbText
-                    elide: Text.ElideRight
                     font.pixelSize: 40
-                    color: root.kbText === "" ? "#888888" : "black"
-                }
-            }
-
-            Rectangle {
-                id: kbBack
-                anchors.right: kbAdd.left
-                anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                width: 130
-                height: 110
-                radius: 10
-                border.width: 2
-                border.color: "black"
-                color: kbBackTap.pressed ? "#dddddd" : "white"
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "⌫"
-                    font.pixelSize: 46
                     color: "black"
+                    selectionColor: "#cccccc"
+                    selectedTextColor: "black"
+                    inputMethodHints: Qt.ImhNoPredictiveText
+                    onTextEdited: root.kbText = kbInput.text
+                    onAccepted: root.commitKb()
                 }
-                TapHandler {
-                    id: kbBackTap
-                    onTapped: {
-                        if (root.kbText.length > 0)
-                            root.kbText = root.kbText.slice(0, root.kbText.length - 1)
-                    }
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: kbInput.text === ""
+                    text: root.kbMode === "fandom" ? "Type a fandom…" : "Type a tag…"
+                    font.pixelSize: 40
+                    color: "#888888"
                 }
             }
 
@@ -1362,59 +1397,7 @@ Rectangle {
                 TapHandler {
                     id: kbAddTap
                     enabled: root.kbText.trim() !== ""
-                    onTapped: {
-                        var name = root.kbText.trim()
-                        var ok = root.addTagToList(root.kbMode, name)
-                        root.toast = ok ? ((root.kbMode === "include" ? "Include: "
-                                          : (root.kbMode === "fandom" ? "Fandom: " : "Exclude: ")) + name)
-                                        : ("Already in the " + root.kbMode + " list: " + name)
-                        toastTimer.restart()
-                        root.kbMode = ""
-                        root.kbText = ""
-                    }
-                }
-            }
-        }
-
-        Column {
-            id: kbKeys
-            anchors.top: kbEntry.bottom
-            anchors.topMargin: 8
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: 10
-
-            Repeater {
-                model: root.kbRows
-                delegate: Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 8
-                    Repeater {
-                        model: modelData
-                        delegate: Rectangle {
-                            width: modelData === "space" ? root.kbKeyW * 3 + 16 : root.kbKeyW
-                            height: 96
-                            radius: 8
-                            border.width: 2
-                            border.color: "black"
-                            color: keyTap.pressed ? "#bbbbbb" : "white"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData
-                                font.pixelSize: modelData === "space" ? 28 : 40
-                                color: "black"
-                            }
-                            TapHandler {
-                                id: keyTap
-                                onTapped: {
-                                    if (root.kbText.length >= 40)
-                                        return
-                                    root.kbText = root.kbText + (modelData === "space" ? " " : modelData)
-                                }
-                            }
-                        }
-                    }
+                    onTapped: root.commitKb()
                 }
             }
         }
