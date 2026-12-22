@@ -156,15 +156,6 @@ Rectangle {
         }))
     }
 
-    function openTag(name, href) {
-        root.showDetail = false
-        root.tagName = name
-        root.tagHref = href
-        root.page = 1
-        root.requestPage(1)
-        root.toast = "Tag: " + name
-        toastTimer.restart()
-    }
 
     function saveWork(w) {
         if (root.saving)
@@ -757,13 +748,13 @@ Rectangle {
                 Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
-                    width: 230
+                    width: addFanLabel.implicitWidth + 72
                     height: 76
                     radius: 10
                     border.width: 2
                     border.color: "black"
                     color: addFanTap.pressed ? "#dddddd" : "white"
-                    Text { anchors.centerIn: parent; text: "+ Add a fandom"; font.pixelSize: 28; color: "black" }
+                    Text { id: addFanLabel; anchors.centerIn: parent; text: "+ Add a fandom"; font.pixelSize: 28; color: "black" }
                     TapHandler {
                         id: addFanTap
                         onTapped: { root.kbText = ""; root.kbMode = "fandom" }
@@ -788,13 +779,13 @@ Rectangle {
                 Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
-                    width: 230
+                    width: addIncLabel.implicitWidth + 72
                     height: 76
                     radius: 10
                     border.width: 2
                     border.color: "black"
                     color: addIncTap.pressed ? "#dddddd" : "white"
-                    Text { anchors.centerIn: parent; text: "+ Include a tag"; font.pixelSize: 28; color: "black" }
+                    Text { id: addIncLabel; anchors.centerIn: parent; text: "+ Include a tag"; font.pixelSize: 28; color: "black" }
                     TapHandler {
                         id: addIncTap
                         onTapped: { root.kbText = ""; root.kbMode = "include" }
@@ -819,13 +810,13 @@ Rectangle {
                 Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
-                    width: 230
+                    width: addExcLabel.implicitWidth + 72
                     height: 76
                     radius: 10
                     border.width: 2
                     border.color: "black"
                     color: addExcTap.pressed ? "#dddddd" : "white"
-                    Text { anchors.centerIn: parent; text: "+ Exclude a tag"; font.pixelSize: 28; color: "black" }
+                    Text { id: addExcLabel; anchors.centerIn: parent; text: "+ Exclude a tag"; font.pixelSize: 28; color: "black" }
                     TapHandler {
                         id: addExcTap
                         onTapped: { root.kbText = ""; root.kbMode = "exclude" }
@@ -1180,32 +1171,13 @@ Rectangle {
                             color: "#555555"
                         }
 
-                        Repeater {
-                            model: modelData.tags
-                            delegate: Rectangle {
-                                width: detailCol.width
-                                height: 78
-                                radius: 8
-                                border.width: 1.5
-                                border.color: "#888888"
-                                color: tagTap.pressed ? "#dddddd" : "white"
-
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 16
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 16
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.name
-                                    elide: Text.ElideRight
-                                    font.pixelSize: 30
-                                    color: "black"
-                                }
-                                TapHandler {
-                                    id: tagTap
-                                    onTapped: root.openTag(modelData.name, modelData.href)
-                                }
-                            }
+                        Text {
+                            width: parent.width
+                            text: modelData.tags.map(function (t) { return t.name }).join(", ")
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 28
+                            lineHeight: 1.15
+                            color: "#222222"
                         }
                     }
                 }
