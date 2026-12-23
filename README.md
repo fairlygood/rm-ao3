@@ -5,14 +5,16 @@ library as an EPUB. An e-ink-friendly take on [CO3](https://github.com/tbvns/CO3
 
 ![Works list](docs/screenshot-list.png)
 ![Filter screen](docs/screenshot-filter.png)
+![Work info](docs/screenshot-work-info.png)
 
 ## What it does
 
-- Browse recent AO3 works, a page at a time. Mature and Explicit works are hidden
-  unless **Show mature works** is ticked on the filter page.
+- Browse recent AO3 works, a page at a time.
 - Filter the way AO3's own filters work: sort order, rating, fandoms, tags to include and
   exclude, archive warnings, and complete works only. Tag and fandom names are picked from
   AO3's suggestions as you type.
+- Mature and Explicit works are hidden by default; tick **Show mature works** on the filter
+  page to include them.
 - Tap a work to see its details: rating, warnings, tags, summary and stats.
 - **Save to library** turns the work into an EPUB and puts it in the *AO3* folder in your
   library. No restart needed.
@@ -45,7 +47,7 @@ Copy `manifest.json`, `icon.png`, `resources.rcc` and `backend/entry` into
 ```sh
 ./build.sh arm64      # dist-arm64/ao3-rm (Paper Pro, Move, Pure)
 ./build.sh armv7      # dist-armv7/ao3-rm (reMarkable 1 / 2, untested)
-./release.sh 1.0.0    # both zips + sha512
+./release.sh <ver>    # both zips + sha512
 ```
 
 ## Credits
