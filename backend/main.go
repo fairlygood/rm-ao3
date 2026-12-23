@@ -950,6 +950,10 @@ func (a *ao3) saveToLibrary(id, title, author string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	// rm-librarian's importDocument copies the file into the xochitl document
+	// store and only replies once the copy is done, so our copy is disposable
+	// once the call returns — success or failure.
+	defer os.RemoveAll(dir)
 	// The importer strips ".epub" and uses the file name as the document's
 	// display name, so the file is named after the work's title.
 	path := filepath.Join(dir, epubFileName(title, id))
@@ -1048,6 +1052,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Usage:", os.Args[0], "<appload socket path>")
 		os.Exit(1)
 	}
+	// The cache only holds EPUBs staged for librarian to import, and librarian
+	// copies them; anything still here is left over from an earlier run.
+	os.RemoveAll(cacheDir())
+
 	c, err := dial(os.Args[1])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "connect: %v\n", err)
