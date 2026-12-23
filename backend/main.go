@@ -13,7 +13,7 @@
 // passed with ?view_adult=true (the cookie jar keeps the page's view_adult
 // cookie); rate limits are aggressive, so listing pages are cached in memory.
 //
-// State: ~/.config/ao3-rm/state.json  {"tag_href","tag_name","rating","complete","sort"}
+// State: ~/.config/ao3-rm/state.json  {"tag_href","tag_name","rating","complete","sort","show_mature",...}
 // Cache: ~/.cache/ao3-rm/            downloaded html + built epub (transient)
 package main
 
@@ -150,6 +150,7 @@ type browseReq struct {
 	TagHref     string   `json:"tag_href"` // e.g. /tags/Harry%20Potter/works
 	TagName     string   `json:"tag_name"` // display name for the tag
 	Rating      string   `json:"rating"`   // "" any, "9" Not Rated, "10" Gen, "11" Teen, "12" Mature, "13" Explicit
+	ShowMature  bool     `json:"show_mature"` // false = hide Mature/Explicit works (AO3 excluded_tag_names)
 	Complete    bool     `json:"complete"` // only complete works
 	Sort        string   `json:"sort"`     // "" latest (revised_at), "kudos_count", "word_count", "hits"
 	IncludeTags []string `json:"include_tags"`
@@ -292,7 +293,14 @@ func listingPath(st browseReq) string {
 	if inc := cleanTags(st.IncludeTags); len(inc) > 0 {
 		q.Set("work_search[other_tag_names]", strings.Join(inc, ", "))
 	}
-	if exc := cleanTags(st.ExcludeTags); len(exc) > 0 {
+	// "Show mature works" off (the default): AO3 has no negative rating filter, but
+	// excluding the rating names as tags works ("You searched for" stays clean and the
+	// results exclude Mature/Explicit). On: the user's exclusions only.
+	exc := cleanTags(st.ExcludeTags)
+	if !st.ShowMature {
+		exc = cleanTags(append(exc, "Explicit", "Mature"))
+	}
+	if len(exc) > 0 {
 		q.Set("work_search[excluded_tag_names]", strings.Join(exc, ", "))
 	}
 	// AO3's "Fandoms" field: work_search[fandom_names], comma-separated names.
@@ -1003,18 +1011,19 @@ func (a *app) browse(req browseReq) {
 		return
 	}
 	data, err := json.Marshal(struct {
-		listing
-		TagHref     string   `json:"tag_href"`
-		TagName     string   `json:"tag_name"`
-		Rating      string   `json:"rating"`
-		Complete    bool     `json:"complete"`
-		Sort        string   `json:"sort"`
-		IncludeTags []string `json:"include_tags"`
-		ExcludeTags []string `json:"exclude_tags"`
-		FandomTags  []string `json:"fandom_tags"`
-		WarningIDs  []string `json:"warning_ids"`
-	}{list, req.TagHref, req.TagName, req.Rating, req.Complete, req.Sort,
-		cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags), cleanTags(req.FandomTags), cleanTags(req.WarningIDs)})
+	listing
+	TagHref     string   `json:"tag_href"`
+	TagName     string   `json:"tag_name"`
+	Rating      string   `json:"rating"`
+	ShowMature  bool     `json:"show_mature"`
+	Complete    bool     `json:"complete"`
+	Sort        string   `json:"sort"`
+	IncludeTags []string `json:"include_tags"`
+	ExcludeTags []string `json:"exclude_tags"`
+	FandomTags  []string `json:"fandom_tags"`
+	WarningIDs  []string `json:"warning_ids"`
+	}{list, req.TagHref, req.TagName, req.Rating, req.ShowMature, req.Complete, req.Sort,
+	cleanTags(req.IncludeTags), cleanTags(req.ExcludeTags), cleanTags(req.FandomTags), cleanTags(req.WarningIDs)})
 	if err != nil {
 		a.sendError(err)
 		return

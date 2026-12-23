@@ -109,13 +109,44 @@ func TestBuildEPUB(t *testing.T) {
 }
 
 func TestListingPath(t *testing.T) {
-	p := listingPath(browseReq{})
+	p := listingPath(browseReq{ShowMature: true})
 	if p != "/works/search?commit=Search&work_search%5Bsort_column%5D=revised_at&work_search%5Bsort_direction%5D=desc" {
 		t.Errorf("global default path = %s", p)
 	}
-	p = listingPath(browseReq{TagHref: "/tags/Dr%20Eggman/works", Rating: "11", Complete: true, Sort: "kudos_count", Page: 3})
+	p = listingPath(browseReq{TagHref: "/tags/Dr%20Eggman/works", Rating: "11", ShowMature: true, Complete: true, Sort: "kudos_count", Page: 3})
 	if want := "/tags/Dr%20Eggman/works?include_work_search%5Brating_ids%5D%5B%5D=11&page=3&work_search%5Bcomplete%5D=T&work_search%5Bsort_column%5D=kudos_count&work_search%5Bsort_direction%5D=desc"; p != want {
 		t.Errorf("tag path = %s\nwant %s", p, want)
+	}
+}
+
+// With "show mature works" off (the zero value, i.e. the default) the listing hides
+// Mature/Explicit by excluding the rating names as tags; on adds nothing.
+func TestListingPathShowMature(t *testing.T) {
+	p := listingPath(browseReq{})
+	u, err := url.Parse(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("work_search[excluded_tag_names]"); got != "Explicit, Mature" {
+		t.Errorf("default excludes = %q (want Explicit, Mature)", got)
+	}
+	u, _ = url.Parse(listingPath(browseReq{ShowMature: true}))
+	if got := u.Query().Get("work_search[excluded_tag_names]"); got != "" {
+		t.Errorf("show_mature should not exclude anything: %q", got)
+	}
+	// user's own exclude tags are kept, and duplicates are not repeated
+	u, _ = url.Parse(listingPath(browseReq{ExcludeTags: []string{"angst"}}))
+	if got := u.Query().Get("work_search[excluded_tag_names]"); got != "angst, Explicit, Mature" {
+		t.Errorf("user exclude + hide = %q", got)
+	}
+	u, _ = url.Parse(listingPath(browseReq{ExcludeTags: []string{"Mature", "angst"}}))
+	if got := u.Query().Get("work_search[excluded_tag_names]"); got != "Mature, angst, Explicit" {
+		t.Errorf("dedupe = %q", got)
+	}
+	// tag pages carry the same exclusion
+	u, _ = url.Parse(listingPath(browseReq{TagHref: "/tags/Angst/works"}))
+	if got := u.Query().Get("work_search[excluded_tag_names]"); got != "Explicit, Mature" {
+		t.Errorf("tag page excludes = %q", got)
 	}
 }
 
@@ -219,6 +250,7 @@ func TestListingPathIncludeExclude(t *testing.T) {
 		IncludeTags: []string{" fluff ", "Fluff", "Hurt/Comfort"},
 		ExcludeTags: []string{"Major Character Death"},
 		Sort:        "kudos_count",
+		ShowMature:  true,
 	})
 	u, err := url.Parse(p)
 	if err != nil {

@@ -8,7 +8,8 @@ library as an EPUB. An e-ink-friendly take on [CO3](https://github.com/tbvns/CO3
 
 ## What it does
 
-- Browse recent AO3 works, a page at a time.
+- Browse recent AO3 works, a page at a time. Mature and Explicit works are hidden
+  unless **Show mature works** is ticked on the filter page.
 - Filter the way AO3's own filters work: sort order, rating, fandoms, tags to include and
   exclude, archive warnings, and complete works only. Tag and fandom names are picked from
   AO3's suggestions as you type.

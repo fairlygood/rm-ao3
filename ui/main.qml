@@ -20,6 +20,7 @@ Rectangle {
     property string tagHref: ""
     property string tagName: ""
     property string ratingId: ""
+    property bool showMature: false  // off by default: listing hides Mature/Explicit works
     property bool completeOnly: false
     property string sortId: ""      // "" latest, kudos_count, word_count, hits
     property var includeTags: []
@@ -52,7 +53,7 @@ Rectangle {
 
     function ratingLabel(id) {
         if (id === "9") return "Not Rated"
-        if (id === "10") return "Gen"
+        if (id === "10") return "General"
         if (id === "11") return "Teen"
         if (id === "12") return "Mature"
         if (id === "13") return "Explicit"
@@ -71,6 +72,7 @@ Rectangle {
         if (root.tagName !== "") bits.push(root.tagName)
         bits.push(root.sortLabel(root.sortId))
         if (root.ratingId !== "") bits.push(root.ratingLabel(root.ratingId))
+        if (root.showMature) bits.push("mature allowed")
         if (root.completeOnly) bits.push("Complete only")
         if (root.fandomTags.length > 0) bits.push("fandom: " + root.fandomTags.join(", "))
         if (root.warningIds.length > 0)
@@ -83,7 +85,7 @@ Rectangle {
     }
 
     function hasFilters() {
-        return root.ratingId !== "" || root.completeOnly || root.sortId !== ""
+        return root.ratingId !== "" || root.showMature || root.completeOnly || root.sortId !== ""
             || root.tagHref !== "" || root.includeTags.length > 0 || root.excludeTags.length > 0
             || root.fandomTags.length > 0 || root.warningIds.length > 0
     }
@@ -150,7 +152,7 @@ Rectangle {
         root.status = "Loading…"
         backend.sendMessage(root.msgBrowse, JSON.stringify({
             tag_href: root.tagHref, tag_name: root.tagName, rating: root.ratingId,
-            complete: root.completeOnly, sort: root.sortId,
+            show_mature: root.showMature, complete: root.completeOnly, sort: root.sortId,
             include_tags: root.includeTags, exclude_tags: root.excludeTags,
             fandom_tags: root.fandomTags, warning_ids: root.warningIds, page: p
         }))
@@ -189,6 +191,7 @@ Rectangle {
                 root.tagHref = p.tag_href || ""
                 root.tagName = p.tag_name || ""
                 root.ratingId = p.rating || ""
+                root.showMature = p.show_mature === true
                 root.completeOnly = p.complete === true
                 root.sortId = p.sort || ""
                 root.includeTags = p.include_tags || []
@@ -634,6 +637,51 @@ Rectangle {
                 anchors.topMargin: 20
                 spacing: 12
 
+                Row {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    spacing: 20
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 56
+                        height: 56
+                        border.width: 2.5
+                        border.color: "black"
+                        color: root.showMature ? "black" : "white"
+                        Image {
+                            anchors.centerIn: parent
+                            visible: root.showMature
+                            source: "qrc:/ui/icons/check-white.svg"
+                            sourceSize.width: 40
+                            sourceSize.height: 40
+                        }
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        Text {
+                            text: "Show mature works"
+                            font.pixelSize: 32
+                            color: "black"
+                        }
+                        Text {
+                            text: "Mature and Explicit ratings"
+                            font.pixelSize: 24
+                            color: "#555555"
+                        }
+                    }
+                    TapHandler {
+                        onTapped: {
+                            root.showMature = !root.showMature
+                            if (!root.showMature && (root.ratingId === "12" || root.ratingId === "13"))
+                                root.ratingId = ""
+                        }
+                    }
+                }
+
+                Item { width: 1; height: 4 }
+
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 24
@@ -687,8 +735,10 @@ Rectangle {
                     spacing: 12
 
                     Repeater {
-                        model: [{ id: "", label: "Any" }, { id: "10", label: "General" }, { id: "11", label: "Teen" },
-                                { id: "12", label: "Mature" }, { id: "13", label: "Explicit" }]
+                        model: root.showMature
+                            ? [{ id: "", label: "Any" }, { id: "10", label: "General" }, { id: "11", label: "Teen" },
+                               { id: "12", label: "Mature" }, { id: "13", label: "Explicit" }]
+                            : [{ id: "", label: "Any" }, { id: "10", label: "General" }, { id: "11", label: "Teen" }]
                         delegate: Rectangle {
                             width: 122
                             height: 76
