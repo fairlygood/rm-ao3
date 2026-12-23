@@ -4,8 +4,6 @@ Read Archive of Our Own on your reMarkable, no account needed, and save any work
 library as an EPUB. An e-ink-friendly take on [CO3](https://github.com/tbvns/CO3).
 
 ![Works list](docs/screenshot-list.png)
-![Filter screen](docs/screenshot-filter.png)
-![Work info](docs/screenshot-work-info.png)
 
 ## What it does
 
