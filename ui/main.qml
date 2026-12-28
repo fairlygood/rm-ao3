@@ -221,7 +221,7 @@ Rectangle {
                 root.libraryFolder = f.folder || "AO3"
                 if (root.folderCommitted) {
                     root.folderCommitted = false
-                    root.toast = "Save to: " + root.libraryFolder
+                    root.toast = "Download folder updated to: " + root.libraryFolder
                     toastTimer.restart()
                 }
             } else if (type === root.msgSaved) {
