@@ -14,8 +14,9 @@ library as an EPUB. An e-ink-friendly take on [CO3](https://github.com/tbvns/CO3
 - Mature and Explicit works are hidden by default; tick **Show mature works** on the filter
   page to include them.
 - Tap a work to see its details: rating, warnings, tags, summary and stats.
-- **Save to library** turns the work into an EPUB and puts it in the *AO3* folder in your
-  library. No restart needed.
+- **Save to library** turns the work into an EPUB and puts it in your library — by default the
+  *AO3* folder. Tap **Save to folder** on a work to pick another folder (`/` makes
+  subfolders); the choice is remembered. No restart needed.
 
 The adult content warning is handled automatically.
 

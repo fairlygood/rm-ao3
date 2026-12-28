@@ -169,6 +169,60 @@ func TestEPUBFileName(t *testing.T) {
 	}
 }
 
+func TestCleanLibraryFolder(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", "AO3"},
+		{"   ", "AO3"},
+		{"AO3", "AO3"},
+		{"  Projects / AO3  ", "Projects/AO3"},
+		{"/Projects/2026/Fics/", "Projects/2026/Fics"},
+		{"Projects//AO3", "Projects/AO3"},
+		{"Fics, AO3", "Fics AO3"},          // commas would break importDocument's "path,folder"
+		{"..", "AO3"},                      // path components that go nowhere
+		{"Projects/../AO3", "Projects/AO3"}, // ".." dropped, not walked
+		{strings.Repeat("a/", 150), strings.TrimRight(string([]rune(strings.Repeat("a/", 150))[:120]), "/ ")},
+	}
+	for _, c := range cases {
+		if got := cleanLibraryFolder(c.in); got != c.want {
+			t.Errorf("cleanLibraryFolder(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	if got := cleanLibraryFolder(strings.Repeat("ab/", 100)); len([]rune(got)) > 120 {
+		t.Errorf("not length-capped: %d runes", len([]rune(got)))
+	}
+}
+
+// The destination folder lives in settings.json, separate from the browse
+// state, so a browse request from the frontend can never reset it.
+func TestSettingsPersist(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if got := loadSettings().LibraryFolder; got != "AO3" {
+		t.Errorf("default folder = %q", got)
+	}
+	saveState(browseReq{Sort: "kudos_count"}) // unrelated browse state
+	os.MkdirAll(configDir(), 0o755)
+	if err := os.WriteFile(settingsPath(), []byte(`{"library_folder":"Projects/Fics"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadSettings().LibraryFolder; got != "Projects/Fics" {
+		t.Errorf("loaded folder = %q", got)
+	}
+	saveSettings(appSettings{LibraryFolder: "Projects/Fics"})
+	if got := loadSettings().LibraryFolder; got != "Projects/Fics" {
+		t.Errorf("saved folder = %q", got)
+	}
+	// a state.json rewrite leaves the setting alone
+	saveState(browseReq{Sort: "hits"})
+	if got := loadSettings().LibraryFolder; got != "Projects/Fics" {
+		t.Errorf("state save reset folder to %q", got)
+	}
+	// unreadable/corrupt settings fall back to the default
+	os.WriteFile(settingsPath(), []byte("not json"), 0o600)
+	if got := loadSettings().LibraryFolder; got != "AO3" {
+		t.Errorf("corrupt settings = %q", got)
+	}
+}
+
 func TestLibrarianFIFO(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "mb")

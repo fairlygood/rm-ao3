@@ -11,10 +11,12 @@ Rectangle {
     readonly property int msgBrowse: 1
     readonly property int msgSave: 2
     readonly property int msgTagSearch: 3
+    readonly property int msgFolder: 4
     readonly property int msgResults: 100
     readonly property int msgSaved: 101
     readonly property int msgError: 102
     readonly property int msgTagMatches: 103
+    readonly property int msgFolderSet: 104
 
     // browse state (mirrors the backend's state.json)
     property string tagHref: ""
@@ -29,8 +31,10 @@ Rectangle {
     property var warningIds: []
     property var kbMatches: []
     property bool kbSearching: false
-    property string kbMode: ""      // "" | "include" | "exclude" (on-screen keyboard)
+    property string kbMode: ""      // "" | "include" | "exclude" | "fandom" | "folder" (on-screen keyboard)
     property string kbText: ""
+    property string libraryFolder: "AO3"  // where saves go; backend sends the stored value
+    property bool folderCommitted: false
     property int page: 1
     property bool hasNext: false
     property bool hasPrev: false
@@ -169,6 +173,10 @@ Rectangle {
         backend.sendMessage(root.msgSave, JSON.stringify({ id: w.id, title: w.title, author: w.author }))
     }
 
+    function openFolderEntry() {
+        root.kbMode = "folder"
+    }
+
     AppLoad {
         id: backend
         applicationID: "ao3-rm" // must match manifest.json
@@ -208,11 +216,19 @@ Rectangle {
                 root.status = root.works.length === 0
                     ? "No works found"
                     : root.works.length + " works · page " + root.page
+            } else if (type === root.msgFolderSet) {
+                var f = JSON.parse(contents)
+                root.libraryFolder = f.folder || "AO3"
+                if (root.folderCommitted) {
+                    root.folderCommitted = false
+                    root.toast = "Save to: " + root.libraryFolder
+                    toastTimer.restart()
+                }
             } else if (type === root.msgSaved) {
                 var s = JSON.parse(contents)
                 root.saving = false
                 if (s.ok === true) {
-                    root.toast = "Saved to library: " + (s.title || "")
+                    root.toast = "Saved to " + (s.folder || root.libraryFolder) + ": " + (s.title || "")
                 } else {
                     root.toast = "Save failed: " + (s.error || "unknown error")
                 }
@@ -1027,6 +1043,7 @@ Rectangle {
     Rectangle {
         id: detailPage
         visible: root.showDetail && root.detail !== null
+        enabled: root.kbMode === ""   // the folder/tag entry overlay sits on top
         anchors.fill: parent
         color: "white"
         z: 30
@@ -1105,9 +1122,65 @@ Rectangle {
             }
         }
 
+        // destination folder for Save to library — tap to change
+        Rectangle {
+            id: folderBar
+            anchors.top: detailHeader.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 108
+            color: "white"
+
+            Rectangle {
+                id: folderButton
+                anchors.left: parent.left
+                anchors.leftMargin: 24
+                anchors.right: parent.right
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                height: 84
+                radius: 10
+                border.width: 2
+                border.color: "black"
+                color: folderTap.pressed ? "#dddddd" : "white"
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 20
+                    anchors.right: folderChevron.left
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Save to folder: " + root.libraryFolder
+                    elide: Text.ElideMiddle
+                    font.pixelSize: 32
+                    color: "black"
+                }
+                Image {
+                    id: folderChevron
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "qrc:/ui/icons/chevron-right.svg"
+                    sourceSize.width: 36
+                    sourceSize.height: 36
+                }
+                TapHandler {
+                    id: folderTap
+                    onTapped: root.openFolderEntry()
+                }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 2
+                color: "black"
+            }
+        }
+
         ScreenModeItem {
             id: detailMode
-            anchors.top: detailHeader.bottom
+            anchors.top: folderBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -1255,9 +1328,19 @@ Rectangle {
         }
     }
 
-    // ---- tag entry: the native xochitl keyboard comes up for the focused TextInput ----
+    // ---- tag / folder entry: the native xochitl keyboard comes up for the focused TextInput ----
     function commitKb(chosen) {
         var name = (chosen || root.kbText).trim()
+        if (root.kbMode === "folder") {
+            // the backend cleans the input (empty = default folder) and replies msgFolderSet
+            root.folderCommitted = true
+            backend.sendMessage(root.msgFolder, JSON.stringify({ folder: name }))
+            root.kbMode = ""
+            root.kbText = ""
+            root.kbMatches = []
+            root.kbSearching = false
+            return
+        }
         if (name === "")
             return
         var kind = root.kbMode
@@ -1282,11 +1365,18 @@ Rectangle {
 
         onVisibleChanged: {
             if (visible) {
-                root.kbText = ""
                 root.kbMatches = []
                 root.kbSearching = false
-                kbInput.text = ""
-                kbInput.forceActiveFocus()
+                if (root.kbMode === "folder") {
+                    root.kbText = root.libraryFolder
+                    kbInput.text = root.libraryFolder
+                    kbInput.forceActiveFocus()
+                    kbInput.selectAll()
+                } else {
+                    root.kbText = ""
+                    kbInput.text = ""
+                    kbInput.forceActiveFocus()
+                }
             }
         }
 
@@ -1311,7 +1401,8 @@ Rectangle {
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.kbMode === "include" ? "Include a tag"
-                      : (root.kbMode === "fandom" ? "Add a fandom" : "Exclude a tag")
+                      : (root.kbMode === "fandom" ? "Add a fandom"
+                      : (root.kbMode === "folder" ? "Save to folder" : "Exclude a tag"))
                 elide: Text.ElideRight
                 font.pixelSize: 46
                 font.bold: true
@@ -1388,8 +1479,12 @@ Rectangle {
                     onTextEdited: {
                         root.kbText = kbInput.text
                         root.kbMatches = []
-                        root.kbSearching = root.kbText.trim().length >= 2
-                        kbDebounce.restart()
+                        if (root.kbMode === "folder") {
+                            root.kbSearching = false
+                        } else {
+                            root.kbSearching = root.kbText.trim().length >= 2
+                            kbDebounce.restart()
+                        }
                     }
                     onAccepted: root.commitKb()
                 }
@@ -1398,7 +1493,8 @@ Rectangle {
                     anchors.leftMargin: 20
                     anchors.verticalCenter: parent.verticalCenter
                     visible: kbInput.text === ""
-                    text: root.kbMode === "fandom" ? "Type a fandom…" : "Type a tag…"
+                    text: root.kbMode === "fandom" ? "Type a fandom…"
+                        : (root.kbMode === "folder" ? "Folder name…" : "Type a tag…")
                     font.pixelSize: 40
                     color: "#888888"
                 }
@@ -1412,17 +1508,17 @@ Rectangle {
                 width: 170
                 height: 110
                 radius: 10
-                color: root.kbText.trim() === "" ? "#888888" : (kbAddTap.pressed ? "#444444" : "black")
+                color: (root.kbMode !== "folder" && root.kbText.trim() === "") ? "#888888" : (kbAddTap.pressed ? "#444444" : "black")
 
                 Text {
                     anchors.centerIn: parent
-                    text: "Add"
+                    text: root.kbMode === "folder" ? "Save" : "Add"
                     font.pixelSize: 36
                     color: "white"
                 }
                 TapHandler {
                     id: kbAddTap
-                    enabled: root.kbText.trim() !== ""
+                    enabled: root.kbMode === "folder" || root.kbText.trim() !== ""
                     onTapped: root.commitKb()
                 }
             }
@@ -1458,7 +1554,17 @@ Rectangle {
                 Text {
                     x: 24
                     width: parent.width - 48
-                    visible: root.kbText.trim().length >= 2 && !root.kbSearching && root.kbMatches.length === 0
+                    visible: root.kbMode === "folder"
+                    wrapMode: Text.Wrap
+                    text: "Use / for subfolders (e.g. Projects/AO3). Leave empty for AO3."
+                    font.pixelSize: 28
+                    color: "#666666"
+                }
+
+                Text {
+                    x: 24
+                    width: parent.width - 48
+                    visible: root.kbMode !== "folder" && root.kbText.trim().length >= 2 && !root.kbSearching && root.kbMatches.length === 0
                     wrapMode: Text.Wrap
                     text: "No matching tags — tap Add to use what you typed"
                     font.pixelSize: 28

@@ -7,14 +7,17 @@
 //   browse: GET /works/search or /tags/<tag>/works  (filters + page)
 //   save:   download /downloads/<id>/work.html, build a small EPUB,
 //           then ask the xovi-message-broker to import it via rm-librarian
-//           (ensureFolder AO3, importDocument <path>,AO3) — no xochitl restart.
+//           (ensureFolder <library folder>, importDocument <path>,<folder uuid>)
+//           — no xochitl restart. The destination folder is a user setting
+//           (settings.json), default "AO3"; "/" makes nested folders.
 //
 // AO3 notes: the bot wall wants browser-ish headers; the adult-content gate is
 // passed with ?view_adult=true (the cookie jar keeps the page's view_adult
 // cookie); rate limits are aggressive, so listing pages are cached in memory.
 //
-// State: ~/.config/ao3-rm/state.json  {"tag_href","tag_name","rating","complete","sort","show_mature",...}
-// Cache: ~/.cache/ao3-rm/            downloaded html + built epub (transient)
+// State:    ~/.config/ao3-rm/state.json     {"tag_href","tag_name","rating","complete","sort","show_mature",...}
+// Settings: ~/.config/ao3-rm/settings.json  {"library_folder"}
+// Cache:    ~/.cache/ao3-rm/                downloaded html + built epub (transient)
 package main
 
 import (
@@ -55,11 +58,13 @@ const (
 	msgBrowse    = 1 // frontend -> backend: browse request JSON
 	msgSave      = 2 // frontend -> backend: {"id","title","author"}
 	msgTagSearch = 3 // frontend -> backend: {"kind":"fandom"|"tag","term":...}
+	msgFolder    = 4 // frontend -> backend: {"folder":"..."} set the save destination
 
 	msgResults    = 100 // backend -> frontend: listing JSON
 	msgSaved      = 101 // backend -> frontend: save result JSON
 	msgError      = 102 // backend -> frontend: {"message"}
 	msgTagMatches = 103 // backend -> frontend: autocomplete matches JSON
+	msgFolderSet  = 104 // backend -> frontend: {"folder":"..."} the stored destination
 )
 
 const ao3Host = "https://archiveofourown.org"
@@ -196,6 +201,63 @@ func saveState(st browseReq) {
 	data, err := json.Marshal(st)
 	if err == nil {
 		os.WriteFile(statePath(), data, 0o600)
+	}
+}
+
+// ---- settings (kept apart from the browse state so a browse request from the
+// frontend can never reset the destination folder) ----
+
+const defaultLibraryFolder = "AO3"
+
+type appSettings struct {
+	LibraryFolder string `json:"library_folder"`
+}
+
+func settingsPath() string { return filepath.Join(configDir(), "settings.json") }
+
+// cleanLibraryFolder turns user input into the folder path rm-librarian takes.
+// "/" separates nested folders (ensureFolder creates missing ones); commas are
+// dropped because importDocument's "path,folder" splits on the last comma.
+// Empty input (or nothing usable) means the default folder.
+func cleanLibraryFolder(in string) string {
+	in = strings.ReplaceAll(in, ",", " ")
+	var parts []string
+	for _, p := range strings.Split(in, "/") {
+		p = strings.Join(strings.Fields(p), " ")
+		if p == "" || p == "." || p == ".." {
+			continue
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		return defaultLibraryFolder
+	}
+	out := strings.Join(parts, "/")
+	if runes := []rune(out); len(runes) > 120 {
+		out = strings.TrimRight(string(runes[:120]), "/ ")
+	}
+	if out == "" {
+		return defaultLibraryFolder
+	}
+	return out
+}
+
+func loadSettings() appSettings {
+	var s appSettings
+	if data, err := os.ReadFile(settingsPath()); err == nil {
+		json.Unmarshal(data, &s)
+	}
+	s.LibraryFolder = cleanLibraryFolder(s.LibraryFolder)
+	return s
+}
+
+func saveSettings(s appSettings) {
+	if os.MkdirAll(configDir(), 0o755) != nil {
+		return
+	}
+	data, err := json.Marshal(s)
+	if err == nil {
+		os.WriteFile(settingsPath(), data, 0o600)
 	}
 }
 
@@ -907,8 +969,6 @@ func librarian(signal, value string) (string, error) {
 	return reply, nil
 }
 
-const libraryFolder = "AO3"
-
 // epubFileName turns a work title into a safe EPUB file name. rm-librarian
 // strips ".epub" and uses the rest as the document name in the library, and its
 // parameter is "path,folder", so commas are not allowed.
@@ -933,8 +993,8 @@ func epubFileName(title, id string) string {
 }
 
 // saveToLibrary downloads the work as HTML, turns it into an EPUB and imports
-// it into the xochitl library through rm-librarian.
-func (a *ao3) saveToLibrary(id, title, author string) (string, error) {
+// it into the xochitl library through rm-librarian, into the given folder path.
+func (a *ao3) saveToLibrary(id, title, author, folder string) (string, error) {
 	body, err := a.get("/downloads/" + url.PathEscape(id) + "/work.html")
 	if err != nil {
 		return "", err
@@ -961,10 +1021,17 @@ func (a *ao3) saveToLibrary(id, title, author string) (string, error) {
 		return "", err
 	}
 
-	if _, err := librarian("ensureFolder", libraryFolder); err != nil {
+	// ensureFolder creates the folder (and any missing parents) and returns
+	// its UUID; importing by UUID sidesteps rm-librarian's name-resolution
+	// rules and its "path,folder" comma separator.
+	folderID, err := librarian("ensureFolder", folder)
+	if err != nil {
 		return "", err
 	}
-	reply, err := librarian("importDocument", path+","+libraryFolder)
+	if folderID == "" || strings.HasPrefix(folderID, "ERROR") {
+		return "", fmt.Errorf("could not use library folder %q: %s", folder, strings.TrimPrefix(folderID, "ERROR: "))
+	}
+	reply, err := librarian("importDocument", path+","+folderID)
 	if err != nil {
 		return "", err
 	}
@@ -976,9 +1043,10 @@ func (a *ao3) saveToLibrary(id, title, author string) (string, error) {
 type app struct {
 	c     *conn
 	ao3   *ao3
-	mu    sync.Mutex // guards state + last
+	mu    sync.Mutex // guards state + last + folder
 	state browseReq
 	last  string // last listing JSON, replayed to a newly attached frontend
+	folder string // library folder saves go to (settings.json)
 }
 
 func (a *app) sendJSON(typ int32, v any) {
@@ -1039,12 +1107,34 @@ func (a *app) browse(req browseReq) {
 }
 
 func (a *app) save(id, title, author string) {
-	uuid, err := a.ao3.saveToLibrary(id, title, author)
+	a.mu.Lock()
+	folder := a.folder
+	a.mu.Unlock()
+	uuid, err := a.ao3.saveToLibrary(id, title, author, folder)
 	if err != nil {
 		a.sendJSON(msgSaved, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	a.sendJSON(msgSaved, map[string]any{"ok": true, "uuid": uuid, "title": title})
+	a.sendJSON(msgSaved, map[string]any{"ok": true, "uuid": uuid, "title": title, "folder": folder})
+}
+
+// sendFolder tells the frontend where saves will go.
+func (a *app) sendFolder() {
+	a.mu.Lock()
+	folder := a.folder
+	a.mu.Unlock()
+	a.sendJSON(msgFolderSet, map[string]string{"folder": folder})
+}
+
+// setLibraryFolder cleans and stores the save destination, returning the
+// stored value so the frontend can adopt exactly what is on disk.
+func (a *app) setLibraryFolder(in string) string {
+	folder := cleanLibraryFolder(in)
+	a.mu.Lock()
+	a.folder = folder
+	a.mu.Unlock()
+	saveSettings(appSettings{LibraryFolder: folder})
+	return folder
 }
 
 func main() {
@@ -1064,9 +1154,10 @@ func main() {
 	defer c.close()
 
 	a := &app{
-		c:     c,
-		ao3:   newAO3(),
-		state: loadState(),
+		c:      c,
+		ao3:    newAO3(),
+		state:  loadState(),
+		folder: loadSettings().LibraryFolder,
 	}
 
 	go a.browse(a.state) // first page on open
@@ -1084,6 +1175,7 @@ func main() {
 			a.mu.Lock()
 			last, st := a.last, a.state
 			a.mu.Unlock()
+			a.sendFolder()
 			if last != "" {
 				a.c.send(msgResults, last)
 			} else {
@@ -1108,6 +1200,14 @@ func main() {
 				continue
 			}
 			go a.save(req.ID, req.Title, req.Author)
+		case msgFolder:
+			var req struct {
+				Folder string `json:"folder"`
+			}
+			if json.Unmarshal([]byte(contents), &req) != nil {
+				continue
+			}
+			a.sendJSON(msgFolderSet, map[string]string{"folder": a.setLibraryFolder(req.Folder)})
 		case msgTagSearch:
 			var req struct {
 				Kind string `json:"kind"` // "fandom" | "tag"
